@@ -293,7 +293,7 @@ export function flashLine(app: App, path: string, line: number): void {
     // removal timer = ms + delay, so the animation finishes playing before the clear
     // CSS 侧 animation-delay 先延迟再播（装饰类即刻挂上、延迟期间无背景不可见），
     // 摘除计时 = ms + delay，保证动画完整播完才清
-    setTimeout(() => {
+    window.setTimeout(() => {
       try {
         view.dispatch({ effects: flashEffect.of(null) });
       } catch {
@@ -342,7 +342,7 @@ const orphanHover = hoverTooltip(
       head.path,
       snap.items.map((i) => ({ title: i.title, parentPath: i.parentPath })),
     );
-    const tip = document.createElement("div");
+    const tip = createDiv();
     tip.addClass("pl-orphan-tip");
     tip.createDiv({ cls: "pl-orphan-tip-title", text: t("editorDecor.hover.orphanTitle") });
     if (similar.length) {
@@ -367,7 +367,7 @@ const orphanHover = hoverTooltip(
         // 命令名与 main.ts「登记标题到台账」命令（main.cmd.registerHeadingToLedger）同源键拼接，
         //（与 i18n.ts monthLabel 受控构造同一策略），片未填充前按兜底链显示键名（设计上即可被发现）。
         text: t("editorDecor.hover.none", {
-          cmd: t("main.cmd.registerHeadingToLedger" as TranslationKey),
+          cmd: t("main.cmd.registerHeadingToLedger"),
         }),
       });
     }

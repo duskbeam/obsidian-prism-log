@@ -252,7 +252,7 @@ const LEDGER_VALIDATION_DEBOUNCE_MS = 500;
 function sanitizeLoadedSettings(raw: unknown): Record<string, unknown> {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return {};
   const out: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+  for (const [key, value] of Object.entries(raw)) {
     if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
     out[key] = value;
   }
@@ -266,15 +266,14 @@ function sanitizeLoadedSettings(raw: unknown): Record<string, unknown> {
  * is undefined (calling it directly would crash), so feature-detect `typeof getLanguage === "function"` before
  * calling; a host language (e.g. zh-CN) starting with zh (case-insensitive) resolves to zh, otherwise en. If
  * detection is unavailable (very old hosts) fall back to en - the plugin's default language;
- * minAppVersion is 1.7.2, lower than getLanguage's @since 1.8.7.
+ * minAppVersion is 1.8.7, so getLanguage's @since 1.8.7 is covered.
  *
  * 界面语言解析：
  * 手动覆盖（en/zh）直接生效；auto = 跟随 Obsidian 宿主语言。
- * getLanguage 是 obsidian 模块级导出函数（@since 1.8.7），宿主 <1.8.7 上该绑定是 undefined
- * （直接调用会崩），故先特性检测 `typeof getLanguage === "function"` 再调用；宿主语言
+ * getLanguage 是 obsidian 模块级导出函数（@since 1.8.7）；宿主语言
  * （如 zh-CN）以 zh 开头（不分大小写）判为 zh，否则 en。检测不可用（远古宿主）回落
  * en——插件默认语言；
- * minAppVersion 为 1.7.2，低于 getLanguage 的 @since 1.8.7。
+ * minAppVersion 为 1.8.7，覆盖 getLanguage 的 @since 1.8.7。
  */
 function resolveUiLocale(preference: PrismLogSettings["interfaceLanguage"]): Locale {
   if (preference === "en" || preference === "zh") return preference;
@@ -606,14 +605,15 @@ export default class PrismLogPlugin extends Plugin {
    * registrations, then re-attach via addCommand. Language switching takes effect instantly =
    * command names take effect instantly - just re-run this method after setLocale; command IDs never change,
    * only display names do (hotkeys bind by id and are thus preserved).
- * removeCommand (an Obsidian API available since 1.7.2, which is why minAppVersion is 1.7.2); on a never-registered
- * id it is a harmless no-op (the first onload is exactly that case).
+   * removeCommand (an Obsidian API available since 1.7.2); minAppVersion is 1.8.7 because getLanguage
+   * requires that version; on a never-registered id removeCommand is a harmless no-op (the first onload is
+   * exactly that case).
    *
    * 注册全部 8 条命令（可重入、幂等）：先按 COMMAND_IDS removeCommand 清掉旧注册，
    * 再 addCommand 重挂。语言切换即时生效 = 命令名即时生效——setLocale 后重跑
    * 本方法即可；命令 ID 不变，变的只是显示名（热键按 id 绑定，随之保留）。
- * removeCommand（Obsidian 1.7.2 起提供的 API，minAppVersion 即据此定为 1.7.2）；
- * 对未注册过的 id 调用是无害空操作（首次 onload 即此情形）。
+   * removeCommand（Obsidian 1.7.2 起提供）；minAppVersion 为 1.8.7——getLanguage 需要该版本；
+   * 对未注册过的 id 调用是无害空操作（首次 onload 即此情形）。
    */
   private registerCommands(): void {
     for (const id of COMMAND_IDS) this.removeCommand(id);
@@ -1292,7 +1292,7 @@ export default class PrismLogPlugin extends Plugin {
       ? existing[0]
       : workspace.getLeaf("tab");
     await leaf.setViewState({ type, active: true });
-    workspace.revealLeaf(leaf);
+    await workspace.revealLeaf(leaf);
   }
 }
 
@@ -1315,7 +1315,7 @@ class PrismLogSettingTab extends PluginSettingTab {
     // In-plugin install help: condenses the README's install section so end users who never open the repo get guidance on the spot
     // 插件内安装帮助：压缩 README 安装节，让不打开仓库的最终用户也能就地拿到指导
     const help = containerEl.createDiv("pl-setting-help");
-    help.createEl("div", { text: t("main.setting.helpTitle"), cls: "pl-setting-help-title" });
+    help.createDiv({ text: t("main.setting.helpTitle"), cls: "pl-setting-help-title" });
     const helpList = help.createEl("ul");
     for (const line of [
       t("main.setting.helpLocalData"),

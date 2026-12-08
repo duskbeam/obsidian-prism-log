@@ -320,7 +320,7 @@ async function existingDataFileBeforeCreate(app: App, kind: DataFileKind): Promi
     const file = app.vault.getAbstractFileByPath(dataFilePath(app, kind));
     if (file instanceof TFile) return file;
     if (round >= DATA_FILE_INDEX_WAIT_ROUNDS) break;
-    await new Promise((r) => setTimeout(r, DATA_FILE_INDEX_WAIT_MS));
+    await new Promise((r) => window.setTimeout(r, DATA_FILE_INDEX_WAIT_MS));
   }
   const found = candidates.filter((_, i) => onDisk[i]).join(" / ");
   throw new ModelError(
@@ -1649,7 +1649,7 @@ export async function refreshFileEditors(app: App, path: string): Promise<void> 
       for (let i = 0; i < 20 && nv.editor.lineCount() !== expectedLines; i++) {
         // (3) wait for the doc to catch up with disk (same pattern as openAtLine)
         // ③等 doc 追上磁盘（同 openAtLine 模式）
-        await new Promise((r) => setTimeout(r, 50));
+        await new Promise((r) => window.setTimeout(r, 50));
       }
       nv.editor.setCursor(cursor);
       nv.editor.scrollIntoView({ from: cursor, to: cursor }, true);
@@ -1696,7 +1696,7 @@ export async function openAtLine(app: App, path: string, line: number, ch = 0): 
   const mdLeaf = app.workspace.getLeavesOfType("markdown")[0];
   const leaf: WorkspaceLeaf = mdLeaf ?? app.workspace.getLeaf("tab");
   await leaf.openFile(file, { eState: { line: targetLine } });
-  app.workspace.revealLeaf(leaf);
+  await app.workspace.revealLeaf(leaf);
   // Fallback: on some versions eState does not take effect, so position and scroll the file's own editor into view
   // directly (find the view by file, not by "the currently active view" - after a Gantt click the active leaf is
   // still the Gantt, so the active view is not the target editor)
@@ -1719,7 +1719,7 @@ export async function openAtLine(app: App, path: string, line: number, ch = 0): 
     // cachedRead 在 process 写后即新鲜。
     const expected = (await app.vault.cachedRead(file)).split(/\r?\n/).length;
     for (let i = 0; i < 20 && view.editor.lineCount() !== expected; i++) {
-      await new Promise((r) => setTimeout(r, 50));
+      await new Promise((r) => window.setTimeout(r, 50));
     }
     view.editor.setCursor({ line: targetLine, ch: targetCh });
     view.editor.scrollIntoView({ from: { line: targetLine, ch: targetCh }, to: { line: targetLine, ch: targetCh } }, true);

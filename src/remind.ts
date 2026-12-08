@@ -176,11 +176,11 @@ export class RemindEngine {
   private notify(fresh: RemindTarget[], total: number): void {
     if (fresh.length <= NOTICE_DETAIL_LIMIT) {
       const frag = document.createDocumentFragment();
-      const head = document.createElement("div");
+      const head = createDiv();
       head.textContent = t("remind.noticeHead", { n: fresh.length });
       frag.appendChild(head);
       for (const t of fresh) {
-        const div = document.createElement("div");
+        const div = createDiv();
         div.textContent = targetLine(t);
         frag.appendChild(div);
       }

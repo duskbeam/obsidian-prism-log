@@ -861,7 +861,8 @@
 
    孤儿标题：琥珀波浪下划线（拼写检查同款视觉语言；琥珀 = 待处理而非错误，正常行零标记） */
 .pl-orphan {
-  text-decoration: underline wavy;
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
   text-decoration-color: var(--pl-orphan-color, var(--text-warning, #e0a24a));
   text-underline-offset: 3px;
 }

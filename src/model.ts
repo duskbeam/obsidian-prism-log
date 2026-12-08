@@ -1932,7 +1932,7 @@ export function parseDayHeadingText(text: string): ParsedDayHeading | null {
   // 紧凑式 YYYYMMDD
   let m = /^(\d{4})(\d{2})(\d{2})/.exec(stripped);
   if (m) return { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) };
-  m = /^(?:(\d{4})[-\/])?(\d{1,2})[-\/](\d{1,2})/.exec(stripped);
+  m = /^(?:(\d{4})[-\u002F])?(\d{1,2})[-\u002F](\d{1,2})/.exec(stripped);
   if (m) {
     const month = Number(m[2]);
     const day = Number(m[3]);
@@ -4085,7 +4085,7 @@ export function firstParagraphSummary(content: string, max = 60): string {
       .map((l) => {
         // wiki-link stripping goes through the backtracking-free scan of stripWikiLinks (a global-regex replacement backtracks O(n^2) on runs of "[")
         // wiki 链接剥离走 stripWikiLinks 的无回溯扫描（正则作全局替换时对 `[` 连排行会 O(n²) 回溯）
-        return stripWikiLinks(l.replace(/^[#>*\-\s\[\]xX]+/, "")).trim();
+        return stripWikiLinks(l.replace(/^[#>*\-\s\u005B\]xX]+/, "")).trim();
       })
       .filter(Boolean)
       .join(" ");

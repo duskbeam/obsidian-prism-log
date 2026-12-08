@@ -248,7 +248,7 @@ export class LogView extends ItemView {
     };
 
     const date = (key: "from" | "to", placeholder: string) => {
-      const input = toolbar.createEl("input", { type: "date" }) as HTMLInputElement;
+      const input = toolbar.createEl("input", { type: "date" });
       input.value = this.filter[key];
       input.onchange = () => {
         this.filter[key] = input.value;

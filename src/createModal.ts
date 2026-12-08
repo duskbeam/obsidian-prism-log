@@ -516,7 +516,7 @@ export class WorkItemModal extends Modal {
   private renderRolePicker(): void {
     const picker = this.rolePicker;
     if (!picker) return;
-    const { selectedEl, gridEl } = picker;
+    const { selectedEl } = picker;
     selectedEl.empty();
     if (this.roles.length) {
       selectedEl.createSpan({ text: t("modal.roles.selectedLabel"), cls: "pl-role-selected-label" });
@@ -887,8 +887,7 @@ export class WorkItemModal extends Modal {
     const content = this.contentEl;
     const contentRect = content.getBoundingClientRect();
     const fieldRect = cal.fieldEl.getBoundingClientRect();
-    cal.popEl.style.left = "0px";
-    cal.popEl.style.top = "0px";
+    cal.popEl.setCssStyles({ left: "0px", top: "0px" });
     const popW = cal.popEl.offsetWidth;
     const popH = cal.popEl.offsetHeight;
     let left = fieldRect.left - contentRect.left;

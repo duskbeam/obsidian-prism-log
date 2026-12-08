@@ -1,6 +1,6 @@
 {
   "name": "prism-log",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Multi-role work item management: a Markdown ledger holds the fields, weekly journals stay pure logs, status derives from the logs — Gantt chart / work log / weekly & monthly report views.",
   "main": "main.js",
   "scripts": {

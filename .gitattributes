@@ -1,0 +1,9 @@
+# Line-ending policy (project decision): all project files use LF, without exception.
+# 行尾政策（项目决定）：所有项目文件一律 LF。
+# This file only pins "every line ending = LF"; git filters do NOT append a trailing newline at end of file —
+# 本文件只钉"每行行尾 = LF"；git 过滤器**不会追加文件末尾的换行符**——
+# "A missing trailing LF" is not covered by git's mechanism (the project decided against adding .editorconfig; the editor does not manage it).
+# "缺尾 LF"不在 git 机制覆盖内（项目决定不加 .editorconfig，编辑器不代管）。
+# Defense line = pre-commit last-byte audit: for each file from git ls-files -z, tail -c 1 should return 0a.
+# 防线 = 提交前末字节审计：git ls-files -z 逐文件 tail -c 1 应为 0a。
+* text=auto eol=lf

@@ -1,0 +1,1172 @@
+/* PrismLog styles: moderate information density, readable at a glance; colors follow the established palette
+
+   PrismLog 样式：信息密度适中、一眼可读；颜色遵循既定配色 */
+
+.prismlog-gantt,
+.prismlog-log,
+.prismlog-report {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  /* Font sizes: default aligns with the md body text (--font-text-size), scaled by the settings percentage (--pl-scale)
+
+     字号：默认对齐 md 正文（--font-text-size），× 设置的百分比缩放（--pl-scale） */
+  font-size: calc(var(--font-text-size, 16px) * var(--pl-scale, 1));
+}
+
+/* ---------- Toolbar ---------- */
+/* ---------- 工具栏 ---------- */
+.pl-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+}
+.pl-toolbar input,
+.pl-toolbar select {
+  height: 26px;
+}
+/* Push to the right end: low-frequency controls (e.g. the plan/actual scheme dropdown) split off from the frequently-used left cluster
+
+   右端推齐：低频控件（如计划/实际方案下拉）与左侧常用区脱开 */
+.pl-toolbar .pl-push {
+  margin-left: auto;
+}
+.pl-search {
+  min-width: 160px;
+}
+/* Shallow settings entry: gear at the toolbar's top-right (the original deep path 「设置 → 第三方插件」 is kept)
+
+   设置浅入口：工具行右上角齿轮（原「设置 → 第三方插件」深路径保留） */
+.pl-toolbar .pl-gear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 6px;
+}
+.pl-toolbar .pl-gear .svg-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.pl-empty {
+  padding: 40px 20px;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+/* ---------- Gantt ---------- */
+/* ---------- 甘特图 ---------- */
+.pl-scroll {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+}
+.pl-row {
+  display: flex;
+  align-items: stretch;
+  min-width: max-content;
+  border-bottom: 1px solid var(--background-modifier-border-hover);
+}
+.pl-label {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  width: 220px;
+  min-width: 220px;
+  padding: 5px 8px;
+  /* Hierarchy indent pinned: each deeper level adds one Chinese-character width (1em = the label font size, consistent across the whole chart)
+
+     层级缩进定死：每下一级 1 个中文字符宽（1em = 标签字号，全图一致） */
+  padding-left: calc(8px + var(--pl-depth, 0) * 1em);
+  background: var(--background-primary);
+  border-right: 1px solid var(--background-modifier-border);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* Row titles = primary reading text, aligned with body text (1em); hierarchy indents scale with the font size
+
+     行标题 = 主阅读文本，对齐正文（1em）；层级缩进随字号缩放 */
+  font-size: 1em;
+}
+.pl-track {
+  position: relative;
+  flex: none;
+}
+.pl-header .pl-month {
+  display: inline-block;
+  box-sizing: border-box;
+  padding: 6px 0;
+  font-weight: 600;
+  font-size: 0.85em;
+  text-align: center;
+  border-right: 1px solid var(--background-modifier-border);
+}
+.pl-days .pl-day {
+  display: inline-block;
+  box-sizing: border-box;
+  padding: 3px 0;
+  font-size: 0.7em;
+  text-align: center;
+  color: var(--text-faint);
+  border-right: 1px dashed var(--background-modifier-border);
+}
+.pl-day.pl-weekend {
+  background: var(--background-secondary);
+}
+.pl-day.pl-today {
+  color: var(--text-accent);
+  font-weight: 700;
+}
+/* Hover cross-positioning: besides the row background (horizontal), a faint vertical band for the hovered day column (vertical), on the bottom layer so bars are not blocked
+
+   悬停交叉定位：行底色（横向）之外补当日列淡色竖带（纵向），置底层不挡横条 */
+.pl-col-hover {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  /* Vertical band for the hovered day column, applied at full strength (0.15). The variable itself is the
+     theme-defined neutral faint color (Obsidian's default --background-modifier-active-hover = hsla(mono, 0.15)),
+     the same color and strength as the day header .pl-hover-col (same variable, full strength), so the band and
+     the header form one continuous column. Pure theme-variable layering: light themes darken the background,
+     dark themes lighten it — adaptive in both, no hard-coded color values.
+
+     悬停日列的竖带，以全强度生效（0.15）。变量本身即主题定义的中性淡色（Obsidian 默认
+     --background-modifier-active-hover = hsla(mono, 0.15)），与日表头 .pl-hover-col（同变量全强度）
+     同色同强度，竖带+表头连成一列。纯主题变量叠加：浅色主题压暗背景、深色主题提亮背景，
+     均自适应不写死色值。 */
+  background: var(--background-modifier-active-hover);
+  opacity: 0;
+  pointer-events: none;
+}
+.pl-col-hover.is-active {
+  opacity: 1;
+}
+/* The hovered column's day header highlights in sync (same color family as the in-row vertical band)
+
+   悬停列对应的日表头同步高亮（与行内竖带同色系） */
+.pl-day.pl-hover-col {
+  background: var(--background-modifier-active-hover);
+}
+.pl-item-row:hover {
+  background: var(--background-secondary);
+}
+.pl-item-row:hover .pl-label {
+  background: var(--background-secondary);
+}
+.pl-bar {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 20px;
+  border-radius: 4px;
+  overflow: hidden;
+  cursor: pointer;
+  min-width: 8px;
+}
+.pl-bar:hover {
+  filter: brightness(1.08);
+}
+.pl-bar-text {
+  position: relative;
+  padding: 0 6px;
+  font-size: 0.8em;
+  line-height: 20px;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Milestone diamond = planned end: a rotated square on the track, vertically centered alongside the bar
+
+   里程碑菱形 = 计划结束：轨道上的旋转方块，与横条同行居中 */
+.pl-diamond {
+  position: absolute;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  background: #ffb300;
+  border: 1px solid var(--background-primary);
+  transform: translateY(-50%) rotate(45deg);
+  cursor: pointer;
+  z-index: 2;
+}
+
+/* ---------- Plan/actual display schemes (swappable presentation layer, like a theme) ---------- */
+/* ---------- 计划/实际显示方案（展示层可换，像 theme） ---------- */
+/* Dual-track view: the upper thin outline = plan window, the lower solid bar = actual
+
+   双轨对照：上道细框 = 计划窗口，下道实条 = 实际 */
+.pl-planbar {
+  position: absolute;
+  top: 4px;
+  height: 7px;
+  border: 1.5px solid var(--text-faint);
+  border-radius: 4px;
+  opacity: 0.85;
+  cursor: pointer;
+  min-width: 6px;
+}
+.pl-sch-dual .pl-bar {
+  top: auto;
+  bottom: 3px;
+  transform: none;
+  height: 12px;
+}
+.pl-sch-dual .pl-bar-text {
+  line-height: 12px;
+  font-size: 0.75em;
+  padding: 0 4px;
+}
+/* Only one of the two filled in → tick mark
+
+   只填其一 → 刻度标记 */
+.pl-plantick {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--text-faint);
+  cursor: pointer;
+}
+/* Plan background band: semi-transparent band + dashed outline; past the band's end the outline turns red
+
+   计划背景带：半透明带 + 虚线描边；越过带尾描边变红 */
+.pl-plan-band {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  background: rgba(120, 120, 120, 0.14);
+  border: 1px dashed rgba(120, 120, 120, 0.55);
+  border-radius: 3px;
+  cursor: pointer;
+}
+.pl-plan-band.pl-overdue {
+  border-color: rgba(229, 57, 53, 0.65);
+  background: rgba(229, 57, 53, 0.1);
+}
+/* Collapse caret for the tree indent (parent rows); childless rows use an equally-wide empty placeholder for alignment
+
+   树形缩进的折叠箭头（父项行）；无子项行用同宽空占位对齐 */
+.pl-caret {
+  display: inline-block;
+  width: 18px;
+  font-size: 0.7em;
+  color: var(--text-faint);
+  cursor: pointer;
+  user-select: none;
+}
+.pl-title {
+  white-space: nowrap;
+}
+.pl-today-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--text-accent);
+  opacity: 0.55;
+  z-index: 1;
+}
+/* Day cells are clickable: clicking any day column of a row opens the weekly note containing that day
+
+   日格可点击：点击行的任意日列 → 打开该日所在周的周记 */
+.pl-item-row .pl-track {
+  cursor: pointer;
+}
+.pl-item-row .pl-track:hover {
+  background: var(--background-modifier-hover);
+}
+/* Row titles are clickable: opens the edit-work-item modal
+
+   行标题可点击：进入编辑工作项弹窗 */
+.pl-item-row .pl-label {
+  cursor: pointer;
+}
+
+/* ---------- Gantt reorder mode (handle drag restricted to same level, ledger row order written back once on exit) ---------- */
+/* ---------- 甘特排序模式（手柄拖拽限同级，退出时台账行序一次写回） ---------- */
+.pl-toolbar .pl-sortbtn.is-on {
+  color: var(--text-accent);
+  border-color: var(--text-accent);
+}
+/* The handle occupies the caret's triangle-width slot (same-level alignment is not broken by reorder mode)
+
+   手柄占折叠箭头的三角等宽槽（同级对齐不被排序模式破坏） */
+.pl-handle {
+  cursor: grab;
+  letter-spacing: -1px;
+}
+.pl-handle:active {
+  cursor: grabbing;
+}
+/* The drop line is drawn on the row's box (above the sticky label column), taking no layout height so row height does not jitter while dragging
+
+   落点线画在行框上（sticky 标签列之上），不占布局高度、拖拽中行高不抖 */
+.pl-item-row {
+  position: relative;
+}
+.pl-item-row.pl-dragging {
+  opacity: 0.45;
+}
+.pl-item-row.pl-drop-above::before,
+.pl-item-row.pl-drop-below::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--text-accent);
+  z-index: 4;
+  pointer-events: none;
+}
+.pl-item-row.pl-drop-above::before {
+  top: -1px;
+}
+.pl-item-row.pl-drop-below::after {
+  bottom: -1px;
+}
+
+/* ---------- Work log ---------- */
+/* ---------- 工作日志 ---------- */
+.pl-log-list {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+.pl-count {
+  padding: 6px 10px;
+  font-size: 0.8em;
+  color: var(--text-faint);
+}
+/* Merged display: a work-item group = title (properties shown once) + per-day content within the group
+
+   合并展示：工作项组 = 标题（属性只展示一次）+ 组内按日挂内容 */
+.pl-log-group {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--background-modifier-border-hover);
+}
+.pl-log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 10px;
+  cursor: pointer;
+}
+.pl-log-head:hover,
+.pl-log-day:hover {
+  background: var(--background-secondary);
+}
+.pl-log-day {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+.pl-log-daychip {
+  min-width: 44px;
+  text-align: center;
+}
+/* Week-info column first: the entity chip and the empty placeholder for the other rows of the same week share a
+   fixed width (8em at the chip's 0.75em font size ≈96px at the default 16px root font size, covering the
+   「11-09~11-15」 content width, scaling proportionally with --pl-scale), keeping the column aligned;
+   placeholder rows get pl-chip-blank to drop the background, leaving only the same-width empty box
+
+   周信息列在前：实体 chip 与同周其余行的空占位共用定宽（8em 按 chip 字号 0.75em 计
+   ≈96px@默认根字号 16px，盖住「11-09~11-15」内容宽，随 --pl-scale 等比缩放），列对齐；
+   占位行加 pl-chip-blank 去底色，仅留同宽空盒 */
+.pl-log-weekchip {
+  min-width: 8em;
+  text-align: center;
+}
+.pl-chip-blank {
+  background: transparent;
+}
+.pl-log-text {
+  flex: 1;
+  min-width: 0;
+  /* Log body = the lines written in the md note, primary reading text: aligned with body text at 1em (= root
+     font size --font-text-size × --pl-scale, 16px by default)
+
+     日志正文 = 在 md 笔记里写下的行，主阅读文本：对齐正文 1em（= 根字号
+     --font-text-size × --pl-scale，默认 16px） */
+  font-size: 1em;
+  color: var(--text-muted);
+}
+.pl-log-line {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.pl-log-section {
+  padding: 10px 10px 2px;
+  font-size: 0.8em;
+  font-weight: 600;
+  color: var(--text-faint);
+}
+.pl-log-title {
+  /* Log title = primary reading text, aligned with body text (1em)
+
+     日志标题 = 主阅读文本，对齐正文（1em） */
+  font-size: 1em;
+  font-weight: 500;
+}
+.pl-branch {
+  color: var(--text-faint);
+  font-weight: 400;
+}
+.pl-chip-warn {
+  background: var(--background-modifier-error);
+  color: var(--text-error);
+}
+.pl-log-meta {
+  display: flex;
+  gap: 4px;
+  margin-top: 3px;
+  flex-wrap: wrap;
+}
+.pl-chip {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 10px;
+  font-size: 0.75em;
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+}
+.pl-chip-role {
+  background: var(--background-modifier-active-hover);
+}
+.pl-chip-status {
+  color: #fff;
+}
+.pl-log-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.pl-log-dates {
+  font-size: 0.85em;
+  color: var(--text-muted);
+}
+
+/* ---------- Weekly report ---------- */
+/* ---------- 周报 ---------- */
+.pl-report-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 16px;
+  min-height: 0;
+}
+.pl-report-body h4 {
+  margin: 14px 0 4px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  padding-bottom: 3px;
+}
+.pl-report-body h5 {
+  margin: 10px 0 4px;
+  color: var(--text-muted);
+}
+.pl-report-status {
+  /* Report status line = primary reading text, aligned with body text (1em)
+
+     报告状态行 = 主阅读文本，对齐正文（1em） */
+  font-size: 1em;
+  margin: 6px 0 2px;
+}
+.pl-report-body ul {
+  margin: 2px 0 8px;
+  padding-left: 20px;
+}
+.pl-report-summary {
+  /* Weekly report summary = the note's first md body paragraph (firstParagraphSummary), same convention as the
+     work log body: aligned with body text at 1em (= root font size --font-text-size × --pl-scale, 16px by default)
+
+     周报摘要 = 笔记 md 正文第一段（firstParagraphSummary），与工作日志正文同口径：
+     对齐正文 1em（= 根字号 --font-text-size × --pl-scale，默认 16px） */
+  font-size: 1em;
+  color: var(--text-muted);
+  margin-top: 1px;
+}
+
+/* ---------- Create/edit work-item modal (redo) ---------- */
+/* ---------- 新建/编辑工作项弹窗（重做） ---------- */
+.prismlog-create-modal {
+  /* Modal font size joins the governance: root font size = md body text × settings scale (--pl-scale written by onOpen, same convention as the three views)
+
+     弹窗字号并入治理：根字号 = md 正文 × 设置缩放（--pl-scale 由 onOpen 写入，同三视图口径） */
+  font-size: calc(var(--font-text-size, 16px) * var(--pl-scale, 1));
+  min-width: 26em;
+  /* Positioning anchor of the calendar popover: the popover is absolute inside this element (inherits --pl-scale and theme variables)
+
+     月历弹层的定位锚：弹层 absolute 于本元素内（继承 --pl-scale 与主题变量） */
+  position: relative;
+  /* Label column width / column gap / value control width (em scales together with the governed font size)
+
+     标签列宽 / 列间距 / 值控件宽（em 随治理字号一起缩放） */
+  --pl-label-w: 5em;
+  --pl-label-gap: 10px;
+  --pl-control-w: 16em;
+}
+/* Label and value grouped to the left: overrides Obsidian's setting-item "label left, control pinned right" spread-out layout
+
+   标签与值成组居左：覆盖 Obsidian setting-item「标签居左、控件顶右」的两端撑开布局 */
+.prismlog-create-modal .setting-item {
+  justify-content: flex-start;
+  /* Label column and control column vertically centered: the two columns align on their centerlines (with the default top alignment, a one-line label sits too high next to a tall control)
+
+     标签列与控件列垂直居中：两列中线对齐（默认顶对齐时单行标签对高控件偏上） */
+  align-items: center;
+  gap: var(--pl-label-gap);
+  padding: 7px 0;
+}
+.prismlog-create-modal .setting-item-info {
+  flex: 0 0 var(--pl-label-w);
+}
+.prismlog-create-modal .setting-item-name {
+  margin: 0;
+  /* Label font size aligns with the value controls (controls are explicitly 1em)
+
+     标签字号对齐值控件（控件显式 1em） */
+  font-size: 1em;
+  /* Labels sit next to the value controls: right-aligned within the fixed-width label column
+
+     标签紧邻值控件：定宽标签列内右对齐 */
+  text-align: right;
+}
+.prismlog-create-modal .setting-item-control {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  /* Multiple controls within one control row (external calendar button + input/select) vertically centered as well
+
+     控件行内多控件（外置日历按钮 + 输入框/下拉）同样垂直居中 */
+  align-items: center;
+  gap: var(--pl-label-gap);
+}
+/* Unified value control width: text input and select share one width; the placeholder width is unchanged when the date is unset (Obsidian by default sizes only some controls)
+
+   值控件宽度统一：文本/下拉同宽；日期未填写时占位宽度不变（Obsidian 默认只给部分控件设宽） */
+.prismlog-create-modal .setting-item-control input[type="text"],
+.prismlog-create-modal .setting-item-control select {
+  width: var(--pl-control-w);
+  font-size: 1em;
+}
+/* Full-row hint for edit mode (the setDesc once hung on the label column moves out — the narrow column cannot fit it)
+
+   编辑模式的整行提示（原挂标签列的 setDesc 移出，窄列放不下） */
+.prismlog-create-modal .pl-modal-hint {
+  color: var(--text-muted);
+  font-size: 0.85em;
+  white-space: pre-line;
+  margin: 0 0 4px;
+}
+/* Action button row: right-aligned per modal convention (the other rows group to the left)
+
+   操作按钮行：按弹窗惯例右对齐（其余行成组居左） */
+.prismlog-create-modal .setting-item.pl-modal-actions .setting-item-control {
+  justify-content: flex-end;
+}
+
+/* ---------- Date control drawn as one whole field: text input + embedded calendar icon + self-drawn month popover ---------- */
+/* ---------- 日期控件整字段自绘：文本框 + 内嵌日历图标 + 自绘月历弹层 ---------- */
+/* Control container: the text input and the calendar icon share one container forming a single control; the width follows --pl-control-w
+
+   控件容器：文本框与日历图标同容器构成一个控件，宽度沿用 --pl-control-w */
+.prismlog-create-modal .setting-item-control .pl-date-field {
+  position: relative;
+  width: var(--pl-control-w);
+}
+.prismlog-create-modal .setting-item-control .pl-date-field input[type="text"] {
+  width: 100%;
+  /* Makes room for the embedded calendar icon (visually the icon sits inside the input's right side)
+
+     给内嵌日历图标让位（视觉上图标在输入框内部右侧） */
+  padding-right: 2.4em;
+}
+/* Embedded calendar icon: flush with the input's right edge, vertically centered, no separate background (follows the clickable-icon theme styles)
+
+   内嵌日历图标：贴输入框右缘垂直居中，无独立底色（随 clickable-icon 主题样式） */
+.prismlog-create-modal .pl-date-field .pl-date-open {
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 2px;
+  color: var(--text-muted);
+}
+/* Invalid-value inline hint: red border + hint text; warns only, never blocks saving
+
+   坏值行内提示：红边框 + 提示文字，只提示不拦截保存 */
+.prismlog-create-modal .pl-date-field input.pl-date-invalid {
+  border-color: var(--text-error);
+}
+.prismlog-create-modal .pl-date-hint {
+  font-size: 0.8em;
+  color: var(--text-error);
+  white-space: nowrap;
+}
+/* Self-drawn month popover: absolutely anchored below the control row (positioned by JS), all theme variables, scales with --pl-scale
+
+   自绘月历弹层：absolute 锚定控件行下方（JS 定位），全部主题变量、随 --pl-scale 缩放 */
+.pl-cal-popover {
+  position: absolute;
+  z-index: var(--layer-popover, 30);
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  box-shadow: var(--shadow-s);
+  padding: 8px 10px;
+}
+.pl-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+.pl-cal-title {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+/* 6×7 grid: 7 fixed-width columns (Mon–Sun); empty cells are placeholders that draw nothing
+
+   6×7 网格：7 列定宽（周一~周日），空单元格占位不画内容 */
+.pl-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 2.2em);
+  grid-auto-rows: 1.9em;
+  gap: 2px;
+}
+.pl-cal-weekday {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75em;
+  color: var(--text-faint);
+}
+.pl-cal-day {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.pl-cal-day:hover {
+  background: var(--background-modifier-hover);
+}
+/* Keyboard-cursor day (the cell focused when the popover opens or after arrow-key movement): an outline ring following accent, still distinguishable with the selected background on top
+
+   键盘光标日（弹层打开/方向键移动后聚焦的格子）：描边环随 accent，叠加选中底色仍可辨 */
+.pl-cal-day:focus {
+  outline: none;
+  box-shadow: 0 0 0 1px var(--interactive-accent);
+}
+.pl-cal-day.is-today {
+  color: var(--text-accent);
+  font-weight: 700;
+}
+.pl-cal-day.is-selected {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+.pl-cal-day.is-selected:hover,
+.pl-cal-day.is-selected:focus {
+  background: var(--interactive-accent-hover);
+}
+
+/* ---------- Role vocab (settings-page management area + modal checkbox grid + three-part confirmation modal) ---------- */
+/* ---------- 角色词表（设置页管理区 + 弹窗勾选网格 + 三件套确认框） ---------- */
+.pl-vocab-intro {
+  color: var(--text-muted);
+  font-size: 0.9em;
+  margin: 0 0 12px;
+}
+.pl-vocab-empty {
+  color: var(--text-muted);
+  padding: 4px 0 8px;
+}
+/* Modal role field = checkbox grid first, free typing second:
+   the checkbox area aligns to the modal's value-control column (grouped with the role input); when the vocab is
+   empty or reading fails, the whole area is absent
+
+   弹窗角色字段 = 复选框网格为主、手打为辅：
+   勾选区对齐到弹窗值控件列（与角色输入成组），词表为空/读取失败整区不出现 */
+.pl-role-picker {
+  margin: 0 0 10px calc(var(--pl-label-w, 5em) + var(--pl-label-gap, 10px));
+}
+/* Rule hint under the manual-entry input: role names may contain spaces, commas separate roles
+
+   手打行下方的规则提示：角色名可含空格，逗号分隔角色 */
+.pl-role-hint {
+  margin: 0 0 6px;
+  color: var(--text-faint);
+  font-size: 0.8em;
+}
+/* Selected-echo row: multi-select results visible at a glance; chips can be removed with × (hand-typed words outside the vocab are visible here too)
+
+   已选回显行：多选结果一眼可见，chips 可 × 移除（手打词不在词表也在此可见） */
+.pl-role-selected {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin-bottom: 6px;
+}
+.pl-role-selected-label {
+  color: var(--text-faint);
+  font-size: 0.8em;
+}
+.pl-role-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 4px 1px 9px;
+  border-radius: 10px;
+  font-size: 0.8em;
+  background: var(--background-modifier-active-hover);
+  color: var(--text-accent);
+}
+.pl-role-chip-x {
+  cursor: pointer;
+  user-select: none;
+  padding: 0 5px;
+  border-radius: 8px;
+  color: var(--text-muted);
+}
+.pl-role-chip-x:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-error);
+}
+/* Vocab checkbox grid: click to select, title = description; wrapping lays the options out as a grid
+
+   词表复选框网格：勾选即选，title=说明；换行成网格排布 */
+.pl-role-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.pl-role-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+.pl-role-option-name {
+  font-size: 0.9em;
+}
+
+/* Three-part confirmation modal: persistent hit count + on-demand expandable list + handling options + equally-ranked risk warning
+
+   三件套确认框：命中数常驻 + 按需展开列表 + 处理方式 + 风险同级警示 */
+.prismlog-role-modal {
+  min-width: 420px;
+  max-width: 560px;
+}
+.pl-gov-hits-line {
+  font-weight: 600;
+  margin: 4px 0 8px;
+}
+.pl-gov-hit-list {
+  max-height: 180px;
+  overflow-y: auto;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 4px;
+  padding: 6px 10px;
+  margin: 0 0 8px;
+  font-size: 0.85em;
+  color: var(--text-muted);
+}
+.pl-gov-hit-list div {
+  padding: 1px 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pl-gov-action {
+  margin: 0 0 8px;
+}
+.pl-gov-action div {
+  margin: 1px 0;
+}
+.pl-gov-risk {
+  margin: 0 0 8px;
+}
+.pl-gov-risk-warn {
+  color: var(--text-error);
+  font-weight: 600;
+}
+.pl-gov-risk-safe {
+  color: var(--text-muted);
+}
+.pl-import-desc {
+  color: var(--text-muted);
+  margin: 6px 0 10px;
+}
+
+/* ---------- Due-soon reminder (status-bar badge) ---------- */
+/* ---------- 到期提前提醒（状态栏徽标） ---------- */
+.pl-remind-badge {
+  cursor: pointer;
+  color: var(--text-warning, var(--text-muted));
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pl-remind-badge:hover {
+  color: var(--text-accent);
+}
+
+/* ---------- Settings-page top install-help block (README install guide inside the plugin; degrades to a plain text list when the CSS is not injected) ---------- */
+/* ---------- 设置页顶部安装帮助块（README 安装节内容进入插件，CSS 不注入时退化为纯文本列表） ---------- */
+.pl-setting-help {
+  padding: 8px 14px;
+  margin-bottom: 18px;
+  background: var(--background-secondary);
+  border-radius: 8px;
+  color: var(--text-muted);
+}
+.pl-setting-help-title {
+  font-weight: 600;
+  color: var(--text-normal);
+  margin-bottom: 4px;
+}
+.pl-setting-help ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.pl-setting-help li {
+  margin: 2px 0;
+}
+
+/* ---------- Editor enhancement (orphan decoration / indent rendering / drop flash) ----------
+   CM6 editing-state decoration classes + reading-state indent classes. Known limitation (CSS sporadically not
+   injected) degradation convention: when the styles are missing, the decoration classes produce no visual change
+   and functionality is intact. All colors go through --pl-* CSS variables; missing variables fall back to Obsidian
+   theme tokens, so theme adaptation costs nothing.
+
+   ---------- 编辑器增强（孤儿装饰 / 缩进渲染 / 落点闪烁） ----------
+   CM6 编辑态装饰类 + 阅读态缩进类。已知限制（CSS 偶发不注入）退化口径：样式缺失时
+   装饰类不命中任何视觉变化，功能无损。颜色全部走 --pl-* CSS 变量，
+   变量缺省回落 Obsidian 主题令牌，主题适配零成本。 */
+
+/* Orphan headings: amber wavy underline (the spellcheck visual language; amber = pending rather than error — normal lines carry no marker)
+
+   孤儿标题：琥珀波浪下划线（拼写检查同款视觉语言；琥珀 = 待处理而非错误，正常行零标记） */
+.pl-orphan {
+  text-decoration: underline wavy;
+  text-decoration-color: var(--pl-orphan-color, var(--text-warning, #e0a24a));
+  text-underline-offset: 3px;
+}
+
+/* Editing-state heading-level indentation (Decoration.line applies to the whole line div): levels by tree
+   depth — ### no indent (pl-ind-0 emits no class), #### 0.5em, ##### 1em, ###### 1.5em, a 0.5em step per level
+   (each level = one # sign plus one English-character width, exactly one Chinese-character
+   width; em follows the heading line's font size, so when heading levels differ in font size the indent scales with
+   them and the visual step stays consistent).
+   Vertical guide lines: a single-pixel vertical bar at the indent position (a linear-gradient painted
+   on the line div's background, no ::before to avoid giving .cm-line a positioning context), color = the same token
+   as the gantt vertical band (--background-modifier-border).
+   No !important: neither Obsidian's default theme nor common themes set padding-left on .cm-line.
+
+   编辑态标题层级缩进（Decoration.line 作用于整行 div）：按树深定级——### 不缩
+   （pl-ind-0 不产出类）、#### 0.5em、##### 1em、###### 1.5em，每级 0.5em 步进
+   （每层一个#号加一个英文宽度，正好是一个中文宽度；em 跟随标题行字号，
+   各级标题字号不同时缩进同步放大，视觉步进一致）。
+   竖导引线：缩进位单像素竖条（linear-gradient 画在行 div 背景，不用 ::before
+   以免给 .cm-line 引入定位上下文），颜色与甘特竖带同令牌（--background-modifier-border）。
+   不加 !important：Obsidian 默认主题与常见主题不在 .cm-line 上设 padding-left。 */
+/* Specificity raise: Obsidian app.css's `.markdown-source-view.mod-cm6 .cm-line
+   { padding-left: 0 }` at (0,3,0) beats the bare (0,2,0). The container prefix raises it to (0,4,0).
+
+   特异性抬升：Obsidian app.css 的 `.markdown-source-view.mod-cm6 .cm-line
+   { padding-left: 0 }` 以 (0,3,0) 压过裸 (0,2,0)。容器前缀抬到 (0,4,0)。 */
+.markdown-source-view.mod-cm6 .cm-line.pl-ind-1 {
+  padding-left: 0.5em;
+  background-image: linear-gradient(
+    to right,
+    transparent calc(0.5em - 1px),
+    var(--pl-guide-color, var(--background-modifier-border)) calc(0.5em - 1px),
+    var(--pl-guide-color, var(--background-modifier-border)) 0.5em,
+    transparent 0.5em
+  );
+}
+.markdown-source-view.mod-cm6 .cm-line.pl-ind-2 {
+  padding-left: 1em;
+  background-image: linear-gradient(
+    to right,
+    transparent calc(1em - 1px),
+    var(--pl-guide-color, var(--background-modifier-border)) calc(1em - 1px),
+    var(--pl-guide-color, var(--background-modifier-border)) 1em,
+    transparent 1em
+  );
+}
+.markdown-source-view.mod-cm6 .cm-line.pl-ind-3 {
+  padding-left: 1.5em;
+  background-image: linear-gradient(
+    to right,
+    transparent calc(1.5em - 1px),
+    var(--pl-guide-color, var(--background-modifier-border)) calc(1.5em - 1px),
+    var(--pl-guide-color, var(--background-modifier-border)) 1.5em,
+    transparent 1.5em
+  );
+}
+/* Step size differs by editing form: Live Preview hides the ### marks,
+   leaving no # prefix to compensate, and 0.5em/level is visually only half a character, so its step is 1em/level to
+   level with the reading state; source mode shows ###, so its step is 0.5em/level (the added # prefix itself grows
+   0.5em, so the text step stays 1em in total — arithmetically consistent with the reading state).
+   is-live-preview is the class Obsidian puts on the Live Preview container, letting pure CSS tell the forms apart;
+   the guide-line position follows the padding in sync.
+
+   步进按形态分：实时预览把 ### 藏了，没有 # 前缀可补偿，
+   0.5em/级 肉眼只有半个字，故步进取 1em/级 与阅读态拉平；源码模式 ### 可见，步进取 0.5em/级
+   （+# 前缀自身增长 0.5em = 文字总步进仍 1em，与阅读态算术一致）。is-live-preview 是
+   Obsidian 给实时预览容器挂的类，纯 CSS 区分形态；导引线位置随 padding 同步。 */
+.markdown-source-view.mod-cm6.is-live-preview .cm-line.pl-ind-1 {
+  padding-left: 1em;
+  background-image: linear-gradient(
+    to right,
+    transparent calc(1em - 1px),
+    var(--pl-guide-color, var(--background-modifier-border)) calc(1em - 1px),
+    var(--pl-guide-color, var(--background-modifier-border)) 1em,
+    transparent 1em
+  );
+}
+.markdown-source-view.mod-cm6.is-live-preview .cm-line.pl-ind-2 {
+  padding-left: 2em;
+  background-image: linear-gradient(
+    to right,
+    transparent calc(2em - 1px),
+    var(--pl-guide-color, var(--background-modifier-border)) calc(2em - 1px),
+    var(--pl-guide-color, var(--background-modifier-border)) 2em,
+    transparent 2em
+  );
+}
+.markdown-source-view.mod-cm6.is-live-preview .cm-line.pl-ind-3 {
+  padding-left: 3em;
+  background-image: linear-gradient(
+    to right,
+    transparent calc(3em - 1px),
+    var(--pl-guide-color, var(--background-modifier-border)) calc(3em - 1px),
+    var(--pl-guide-color, var(--background-modifier-border)) 3em,
+    transparent 3em
+  );
+}
+
+/* ---------- Weekly-note editing-state font-size flattening (flatten toward the source-code look) ----------
+   Anchor = the pl-flat line decoration (editorDecor.ts: only in-scope weekly notes + the journalFlatHeadings switch
+   on, true heading lines of levels 1-6 — week titles / day titles / work items alike; a 7-in-a-row ####### fake
+   heading does not count).
+   Obsidian's default values, which this rule flattens (Obsidian 1.14.4 default theme; source mode and Live Preview share the
+   same ladder):
+   - The font-size ladder hangs on the line div (.HyperMD-header-N, specificity (0,1,0)): # 25.888 / ## 23.392 /
+     ### 21.088 / #### 19.008 / ##### 17.216 / ###### 16px (= var(--hN-size), body 16px);
+     the inline .cm-header-N carries font-size: inherit !important (app.css as-is), so flattening the line div takes
+     effect for the whole line;
+   - Line-height ladder (var(--hN-line-height) = 1.2/1.2/1.3/1.4/1.5/1.5): 31.1/28.1/27.4/26.6/25.8/24px,
+     body 24px (--line-height-normal 1.5 × 16);
+   - Extra vertical spacing: .cm-s-obsidian .cm-line.HyperMD-header { padding-top: var(--p-spacing) }
+     specificity (0,3,0) — 16px in Live Preview (zeroed in source mode by .markdown-source-view:not(.is-live-preview)),
+     line-box height # 48.7 / ## 44.9 / ### 43.4 vs body 24px; the line following a heading and the margins measure
+     0, no neutralization needed.
+   This rule flattens all three properties back to the body-line convention;
+   font-weight untouched (weight = a syntax hint, equivalent to VS Code's syntax coloring). Specificity: the container prefix is raised to (0,4,0),
+   beating the (0,3,0) padding-top and the (0,1,0) font-size/line-height ladders; both editing forms take effect together under the same .mod-cm6 container.
+   Switch off = no pl-flat decoration emitted → no CSS anchor → Obsidian's default look is restored as is;
+   the reading-state container is .markdown-reading-view, outside this selector (leave the reading state alone).
+   Side effect: the pl-ind indent ems fall back to a 16px line font size, unifying the per-level indent steps
+   (source mode 0.5em/level = 8px, Live Preview 1em/level = 16px); the visual step stays consistent.
+
+   ---------- 周记编辑态字号压平（源代码化） ----------
+   锚点 = pl-flat 行装饰（editorDecor.ts：仅作用域内周记 + journalFlatHeadings 开关开，
+   1~6 级真标题行——周标题/日标题/工作项一视同仁，####### 7 连 # 假标题不算）。
+   Obsidian 默认取值，本规则将其压平（Obsidian 1.14.4 默认主题；源码模式与实时预览同阶梯）：
+   - 字号阶梯挂在行 div 上（.HyperMD-header-N，特异性 (0,1,0)）：# 25.888 / ## 23.392 /
+     ### 21.088 / #### 19.008 / ##### 17.216 / ###### 16px（= var(--hN-size)，正文 16px）；
+     行内 .cm-header-N 自带 font-size: inherit !important（app.css 原样），压平行 div 即全行生效；
+   - 行高阶梯（var(--hN-line-height) = 1.2/1.2/1.3/1.4/1.5/1.5）：31.1/28.1/27.4/26.6/25.8/24px，
+     正文 24px（--line-height-normal 1.5 × 16）；
+   - 额外上下间距：.cm-s-obsidian .cm-line.HyperMD-header { padding-top: var(--p-spacing) }
+     特异性 (0,3,0)——实时预览 16px（源码模式被 .markdown-source-view:not(.is-live-preview)
+     归零），行盒高 # 48.7 / ## 44.9 / ### 43.4 vs 正文 24px；标题后邻行与 margin 均为 0，无需中和。
+   本规则三属性全部压回正文行口径；font-weight 不动（粗细 = 语法
+   提示，等价 VS Code 语法着色）。特异性：容器前缀抬到 (0,4,0)，压过 (0,3,0)
+   的 padding-top 与 (0,1,0) 的字号/行高阶梯，两种编辑形态同为 .mod-cm6 容器下一并生效。
+   开关关 = 不产出 pl-flat 装饰 → CSS 无锚点 → Obsidian 默认观感原样恢复；
+   阅读态容器是 .markdown-reading-view，不在本选择器内（阅读态不动）。
+   伴生效应：pl-ind 缩进的 em 随行字号回落到 16px，各级缩进步进随之统一
+   （源码模式 0.5em/级 = 8px、实时预览 1em/级 = 16px），视觉步进仍一致。 */
+.markdown-source-view.mod-cm6 .cm-line.pl-flat {
+  font-size: var(--font-text-size, 16px);
+  line-height: var(--line-height-normal, 1.5);
+  padding-top: 0;
+}
+
+/* Drop flash (with an added delay): scheme registry FLASH_SCHEMES (editorDecor.ts) —
+   interface = a fixed, extendable scheme set; implementation = switchable keyframes (interface and implementation
+   are kept apart); the settings dropdown picks an id, the
+   decoration class = .pl-flash + scheme class, removal time = each scheme's ms + start delay (flashLine setTimeout,
+   changed in sync with the keyframes duration + delay on both sides). All values go through CSS variables so they
+   can be tuned without touching the rule structure.
+   animation-delay: after a jump the page is still switching or scrolling and the animation would already be
+   running before it is visible, so playback waits until the flash can actually be seen; during
+   the delay the element keeps its baseline with no background (forwards only fills the final state; the starting
+   state is taken over by the keyframes from 0%), so the pulse starts once the eye has arrived.
+
+   落点闪烁（并加延迟）：方案注册表 FLASH_SCHEMES（editorDecor.ts）——
+   接口=方案集固定可增补，实现=keyframes 可切换（接口与实现分开）；
+   设置页下拉选 id，装饰类 = .pl-flash + 方案类，摘除时刻 = 各方案 ms + 起始
+   延迟（flashLine setTimeout，与 keyframes 时长+delay 两边同步改）。全部取值走 CSS 变量，调整时无需改动规则结构。
+   animation-delay：跳转后页面仍在切换/滚动，动画在人看到之前就已在播，
+   故等到闪烁真正可见时再起播；延迟期间元素保持基线无背景（forwards 只补终态，起始态由 keyframes 从
+   0% 接管），人眼到位后脉冲才起。 */
+.cm-line.pl-flash-pulse {
+  animation: pl-flash-pulse 1.8s ease-in-out forwards;
+  animation-delay: var(--pl-flash-delay, 0.35s);
+}
+@keyframes pl-flash-pulse {
+  0% {
+    background-color: var(--pl-flash-color, rgba(224, 162, 74, 0.65));
+  }
+  30% {
+    background-color: rgba(224, 162, 74, 0.1);
+  }
+  55% {
+    background-color: var(--pl-flash-color, rgba(224, 162, 74, 0.65));
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+.cm-line.pl-flash-bar {
+  animation: pl-flash-bar 1.6s ease-out forwards;
+  animation-delay: var(--pl-flash-delay, 0.35s);
+}
+@keyframes pl-flash-bar {
+  from {
+    background-color: rgba(224, 162, 74, 0.5);
+    box-shadow: inset 3px 0 0 rgba(224, 162, 74, 0.95);
+  }
+  to {
+    background-color: transparent;
+    box-shadow: inset 3px 0 0 rgba(224, 162, 74, 0);
+  }
+}
+.cm-line.pl-flash-strong {
+  animation: pl-flash-strong 1.6s ease-out forwards;
+  animation-delay: var(--pl-flash-delay, 0.35s);
+}
+
+/* Fuzzy hover: a CM tooltip (our card mounted inside the .cm-tooltip container),
+   listing similar ledger items for manual judgment; color/width all go through variables
+
+   模糊悬停：CM tooltip（.cm-tooltip 容器内挂我们的卡片），
+   列相似台账项供人工判断；颜色/宽度全走变量 */
+.pl-orphan-tip {
+  max-width: 340px;
+  padding: 6px 10px;
+  font-size: 0.9em;
+  line-height: 1.5;
+}
+.pl-orphan-tip-title {
+  color: var(--pl-orphan-color, var(--text-warning, #e0a24a));
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+.pl-orphan-tip-label {
+  color: var(--text-muted);
+  margin: 4px 0 2px;
+  font-size: 0.92em;
+}
+.pl-orphan-tip ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.pl-orphan-tip-item {
+  font-weight: 600;
+}
+.pl-orphan-tip-path {
+  color: var(--text-muted);
+  margin-left: 6px;
+  font-size: 0.92em;
+}
+.pl-orphan-tip-none {
+  color: var(--text-muted);
+}
+@keyframes pl-flash-strong {
+  from {
+    background-color: var(--pl-flash-color, rgba(224, 162, 74, 0.6));
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+/* Reading-state heading-level indentation: h4/h5/h6 at 1em per level (margin-left increments rather than
+   replacement — reading-state headings carry their own margin which must not be overridden; the baseline h3 =
+   pl-rind-0, zero indent, no rule = baseline). The selector carries a rendering-container prefix to raise specificity
+   (0,2,1 > the common theme rule `.markdown-preview-view h4` at 0,1,1), guarding against themes overriding the indent.
+
+   阅读态标题层级缩进：h4/h5/h6 每级 1em（margin-left 增量而非替换——阅读态标题自带
+   margin 不能覆盖；基准 h3 = pl-rind-0 零缩进，无规则即基线）。选择器带渲染容器前缀
+   抬高特异性（0,2,1 > 主题常见的 `.markdown-preview-view h4` 0,1,1），防主题压掉缩进。 */
+.markdown-rendered h4.pl-rind-1,
+.markdown-preview-view h4.pl-rind-1 {
+  margin-left: 1em;
+}
+.markdown-rendered h5.pl-rind-2,
+.markdown-preview-view h5.pl-rind-2 {
+  margin-left: 2em;
+}
+.markdown-rendered h6.pl-rind-3,
+.markdown-preview-view h6.pl-rind-3 {
+  margin-left: 3em;
+}
+
+/* ---------- Editor enhancement (heading completion / status-word completion, EditorSuggest modal candidates) ----------
+   Follows the existing pl-chip visual language (small radius, faint background, faint text) without reusing its
+   class: the gantt view and the suggestion popover are different contexts whose styles evolve independently.
+   The degradation convention is the same as above: without the styles the candidates still work,
+   just undecorated.
+
+   ---------- 编辑器增强（标题补全 / 状态词补全，EditorSuggest 弹窗候选） ----------
+   参照既有 pl-chip 的视觉语言（小圆角弱底色弱字）但不复用其类：甘特视图与建议浮层上下文
+   不同，样式各自演进互不牵连。退化口径同上：样式缺失时候选仍可用，只是无装饰。 */
+
+/* Candidate titles: normal color, bold (the main info inside the modal; status words reuse this class's bolding)
+
+   候选标题：正常色加粗（弹窗内主信息；状态词同用此类加粗） */
+.pl-sugg-title {
+  font-weight: 600;
+  color: var(--text-normal);
+}
+
+/* Project/type mini chip: small radius, faint background, faint text (drawn only when a value exists, laid out inline within the candidate row)
+
+   项目/类型小 chip：小圆角弱底色弱字（有值才画，候选行内联排布） */
+.pl-sugg-chip {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 10px;
+  font-size: 0.75em;
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+}
+
+/* Hierarchy hint (parent chain " / ") and consequence note (→ marks this item ××): muted color + slightly smaller font
+
+   层级提示（父链 " / "）与后果注记（→ 本项标记××）：弱化色 + 略小字号 */
+.pl-sugg-path {
+  display: inline-block;
+  margin-left: 8px;
+  font-size: 0.8em;
+  color: var(--text-faint);
+}

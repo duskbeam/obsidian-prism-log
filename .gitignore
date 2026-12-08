@@ -1,0 +1,14 @@
+# Node
+node_modules/
+
+# Build artifacts (the default build writes to dist/)
+# 构建产物（默认输出到 dist/）
+main.js
+dist/
+*.tsbuildinfo
+
+# Temporary files
+# 临时文件
+.screenshot.png
+*.log
+.debug/*.png

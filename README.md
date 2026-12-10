@@ -219,7 +219,7 @@ npm test        # full test suite
 
 ## Supported versions
 
-- Current version: **0.1.2**.
+- Current version: **0.1.3**.
 - Minimum Obsidian version: **1.8.7**, as declared by `minAppVersion` in `manifest.json`. The plugin uses `getLanguage` for host-language detection, which first appeared in 1.8.7 (`removeCommand`, used on startup, requires 1.7.2).
 - Desktop only: the manifest sets `isDesktopOnly: true`.
 - Interface-language auto-detection uses the host language API when available; on older hosts it falls back to English. English or Chinese can always be chosen manually in settings.

@@ -1,4 +1,4 @@
-import { App, Modal, Notice, Setting, type ButtonComponent } from "obsidian";
+import { App, Modal, Notice, requireApiVersion, Setting, type ButtonComponent } from "obsidian";
 import {
   addRole,
   countRoleHits,
@@ -27,7 +27,7 @@ import { getLocale, modelErrorText, t } from "./i18n";
  * 危险按钮标记：Obsidian 1.13+ 用 setDestructive，旧宿主回退 setWarning。
  */
 function markDestructive(button: ButtonComponent): void {
-  if (typeof button.setDestructive === "function") {
+  if (requireApiVersion("1.13.0")) {
     button.setDestructive();
     return;
   }

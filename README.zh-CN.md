@@ -219,7 +219,7 @@ npm test        # 运行完整测试套件
 
 ## 适配版本
 
-- 当前版本：**0.1.2**。
+- 当前版本：**0.1.3**。
 - 最低 Obsidian 版本：**1.8.7**，由 `manifest.json` 中的 `minAppVersion` 声明。插件用 `getLanguage` 检测宿主语言，这个接口自 1.8.7 起提供（启动时用到的 `removeCommand` 自 1.7.2 起提供）。
 - 仅支持桌面端：manifest 中设置 `isDesktopOnly: true`。
 - 界面语言自动检测使用宿主语言 API；宿主不提供时回落英文，也可以随时在设置中手动选择 English 或简体中文。

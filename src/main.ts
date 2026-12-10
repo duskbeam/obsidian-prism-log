@@ -6,6 +6,7 @@ import {
   Notice,
   Plugin,
   PluginSettingTab,
+  requireApiVersion,
   Setting,
   type SettingDefinitionItem,
   TAbstractFile,
@@ -1201,7 +1202,7 @@ export default class PrismLogPlugin extends Plugin {
   private refreshSettingsTab(): void {
     const tab = this.settingTab;
     if (!tab) return;
-    if (typeof tab.update === "function") {
+    if (requireApiVersion("1.13.0")) {
       tab.update();
       return;
     }

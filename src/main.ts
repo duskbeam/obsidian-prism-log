@@ -7,6 +7,7 @@ import {
   Plugin,
   PluginSettingTab,
   Setting,
+  type SettingDefinitionItem,
   TAbstractFile,
   TFile,
   TextComponent,
@@ -1122,7 +1123,7 @@ export default class PrismLogPlugin extends Plugin {
       this.scheduleRefresh();
       // Settings-tab rebuild: the 「角色词表」 section below reloads from the newly resolved config file (see above)
       // 设置页重建：下方「角色词表」区按新解析出的配置文件重新加载（见上）
-      this.settingTab?.display();
+      this.refreshSettingsTab();
     }
   }
 
@@ -1189,7 +1190,22 @@ export default class PrismLogPlugin extends Plugin {
     this.syncRibbonTooltip();
     // Settings-tab rebuild: open -> the whole page switches to the new language; closed -> just rebuilds the detached container (harmless, the framework re-calls display() when opened)
     // 设置页重建：打开中 → 整页换新语言；关闭中 → 只是重建游离容器（无害，打开时框架会重调 display()）
-    this.settingTab?.display();
+    this.refreshSettingsTab();
+  }
+
+  /**
+   * Refresh the settings tab: update() on Obsidian 1.13+, display() on older hosts.
+   *
+   * 刷新设置页：Obsidian 1.13+ 用 update()，旧宿主用 display()。
+   */
+  private refreshSettingsTab(): void {
+    const tab = this.settingTab;
+    if (!tab) return;
+    if (typeof tab.update === "function") {
+      tab.update();
+      return;
+    }
+    tab.display();
   }
 
   /**
@@ -1307,6 +1323,18 @@ class PrismLogSettingTab extends PluginSettingTab {
   constructor(app: App, plugin: PrismLogPlugin) {
     super(app, plugin);
     this.plugin = plugin;
+  }
+
+  /**
+   * Obsidian 1.13 declarative-settings bridge: return an empty list so every host version keeps
+   * using display() (Obsidian only bypasses display() for a non-empty list). The full declarative
+   * migration is tracked separately; this keeps pre-1.13 compatibility intact.
+   *
+   * 1.13 声明式设置桥接：返回空列表，所有宿主版本继续由 display() 渲染
+   * （Obsidian 仅在列表非空时跳过 display()）。完整迁移另行排期，当前保持 1.13 以前兼容。
+   */
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    return [];
   }
 
   display(): void {

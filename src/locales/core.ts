@@ -69,7 +69,7 @@ const en = {
   "main.setting.helpLocalData":
     "All data stays local: the plugin only reads/writes Markdown files under the scope folder (default Prism Log/) and never goes online.",
   "main.setting.helpInstall":
-    "On a new machine: copy main.js, manifest.json and styles.css to <Vault>/.obsidian/plugins/prism-log/ (create the folder if missing); no Node/npm needed on offline machines.",
+    "On a new machine: copy main.js, manifest.json and styles.css to plugins/prism-log/ inside the vault's configuration folder (create the folder if missing); no Node/npm needed on offline machines.",
   "main.setting.helpEnable":
     "Enable: Obsidian Settings → Community plugins → turn off Restricted mode → enable PrismLog.",
   "main.setting.scopeDir.name": "Scope folder",
@@ -209,9 +209,9 @@ const zh: Record<keyof typeof en, string> = {
   "main.setting.helpLocalData":
     "数据全在本机：插件只读写「作用域目录」（默认 Prism Log/）下的 Markdown 文件，不联网。",
   "main.setting.helpInstall":
-    "新机器安装：把构建产物 main.js、manifest.json、styles.css 三个文件拷贝到 <Vault>/.obsidian/plugins/prism-log/（目录不存在就手动新建）；离线机器不需要 Node/npm。",
+    "新机器安装：把构建产物 main.js、manifest.json、styles.css 三个文件拷贝到仓库「配置目录」下的 plugins/prism-log/（目录不存在就手动新建）；离线机器不需要 Node/npm。",
   "main.setting.helpEnable":
-    "启用：Obsidian「设置 → 第三方插件」→ 关闭安全模式 → 打开 PrismLog。",
+    "启用：Obsidian「设置 → 第三方插件」→ 关闭受限模式 → 打开 PrismLog。",
   "main.setting.scopeDir.name": "作用域目录",
   "main.setting.scopeDir.desc":
     "PrismLog 读写数据的目录（台账、周记、配置、周报导出都在其下），默认 Prism Log。改动即时生效，但不迁移旧目录里的文件；目录在 Obsidian 中被重命名/移动时插件会自动跟随更新。目录不存在时，首次写入会自动创建。",

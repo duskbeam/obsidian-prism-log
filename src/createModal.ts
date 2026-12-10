@@ -389,7 +389,7 @@ export class WorkItemModal extends Modal {
       // 焦点在按钮上：让位给按钮原生键盘激活（Enter→click，单次提交）。无此过滤时
       // 全局提交与原生激活双触发——保存钮重复写台账/重复弹引导框，取消钮先存后退。
       // 弹层的 ‹ › 按钮不经过这里（popEl keydown 先 stopPropagation，语义不受影响）
-      if (e.target instanceof HTMLButtonElement) return;
+      if ((e.target as Node | null)?.instanceOf(HTMLButtonElement)) return;
       // While the popover is open: Enter belongs to the popover (pick the current day), the global submit is explicitly suppressed, restored after close.
       // (Keys inside the popover have another stopPropagation layer as backup; double insurance in onCalendarKeydown)
       // 弹层打开期间：Enter 语义归弹层（选中当日），全局提交显式抑制，关闭后恢复原状。
@@ -684,7 +684,7 @@ export class WorkItemModal extends Modal {
     this.app.keymap.pushScope(escScope);
     prevBtn.onclick = () => this.shiftCalendarMonth(-1);
     nextBtn.onclick = () => this.shiftCalendarMonth(1);
-    document.addEventListener("pointerdown", onDocPointer);
+    activeDocument.addEventListener("pointerdown", onDocPointer);
     this.renderCalendar();
     this.positionCalendar();
     this.focusCalendarCursor();
@@ -702,7 +702,7 @@ export class WorkItemModal extends Modal {
       this.app.keymap.popScope(this.escScope);
       this.escScope = null;
     }
-    document.removeEventListener("pointerdown", cal.onDocPointer);
+    activeDocument.removeEventListener("pointerdown", cal.onDocPointer);
     cal.popEl.remove();
     this.calendar = null;
   }
@@ -887,7 +887,6 @@ export class WorkItemModal extends Modal {
     const content = this.contentEl;
     const contentRect = content.getBoundingClientRect();
     const fieldRect = cal.fieldEl.getBoundingClientRect();
-    cal.popEl.setCssStyles({ left: "0px", top: "0px" });
     const popW = cal.popEl.offsetWidth;
     const popH = cal.popEl.offsetHeight;
     let left = fieldRect.left - contentRect.left;

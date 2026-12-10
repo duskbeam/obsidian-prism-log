@@ -485,6 +485,13 @@
   margin: 2px 0 8px;
   padding-left: 20px;
 }
+.pl-report-period-input {
+  width: 90px;
+}
+.pl-report-outline {
+  display: inline-block;
+  margin-right: 0.5em;
+}
 .pl-report-summary {
   /* Weekly report summary = the note's first md body paragraph (firstParagraphSummary), same convention as the
      work log body: aligned with body text at 1em (= root font size --font-text-size × --pl-scale, 16px by default)
@@ -617,6 +624,8 @@
    自绘月历弹层：absolute 锚定控件行下方（JS 定位），全部主题变量、随 --pl-scale 缩放 */
 .pl-cal-popover {
   position: absolute;
+  left: 0;
+  top: 0;
   z-index: var(--layer-popover, 30);
   background: var(--background-primary);
   border: 1px solid var(--background-modifier-border);
@@ -857,14 +866,18 @@
    装饰类不命中任何视觉变化，功能无损。颜色全部走 --pl-* CSS 变量，
    变量缺省回落 Obsidian 主题令牌，主题适配零成本。 */
 
-/* Orphan headings: amber wavy underline (the spellcheck visual language; amber = pending rather than error — normal lines carry no marker)
+/* Orphan headings: amber dashed underline (a pending marker, not an error — normal lines carry no marker)
 
-   孤儿标题：琥珀波浪下划线（拼写检查同款视觉语言；琥珀 = 待处理而非错误，正常行零标记） */
+   孤儿标题：琥珀虚线下划线（待处理标记而非错误，正常行零标记） */
 .pl-orphan {
-  text-decoration-line: underline;
-  text-decoration-style: wavy;
-  text-decoration-color: var(--pl-orphan-color, var(--text-warning, #e0a24a));
-  text-underline-offset: 3px;
+  background-image: linear-gradient(
+    to right,
+    var(--pl-orphan-color, var(--text-warning, #e0a24a)) 50%,
+    transparent 50%
+  );
+  background-size: 6px 2px;
+  background-repeat: repeat-x;
+  background-position: 0 100%;
 }
 
 /* Editing-state heading-level indentation (Decoration.line applies to the whole line div): levels by tree

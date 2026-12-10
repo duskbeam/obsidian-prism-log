@@ -157,13 +157,12 @@ export class ReportView extends ItemView {
     const prev = toolbar.createEl("button", { text: "←" });
     prev.onclick = () => this.shiftPeriod(-1);
 
-    const valueInput = toolbar.createEl("input");
+    const valueInput = toolbar.createEl("input", { cls: "pl-report-period-input" });
     if (this.mode === "week") {
       // ISO basic-format text input (one basic format system-wide), tolerant of the extended format
       // ISO 基本式文本输入（全系统统一基本式），容错扩展式
       valueInput.type = "text";
       valueInput.value = this.label;
-      valueInput.setCssStyles({ width: "90px" });
       valueInput.onchange = () => {
         const m = /^(\d{4})-?W(\d{1,2})$/i.exec(valueInput.value.trim());
         const range = m ? weekRangeFromLabel(`${m[1]}W${m[2]}`) : null;
@@ -302,11 +301,7 @@ export class ReportView extends ItemView {
             // at the same column for every entry (no depth indentation).
             // 编号列：定宽 inline-block；roles/标题因此对所有条目从同一列开始（不再按层级缩进）。
             const num = li.createSpan({ cls: "pl-report-outline", text: e.outline });
-            num.setCssStyles({
-              display: "inline-block",
-              width: `${outlineWidth}ch`,
-              marginRight: "0.5em",
-            });
+            num.style.width = `${outlineWidth}ch`;
             if (e.roles.length) li.createSpan({ cls: "pl-chip pl-chip-role", text: e.roles.join("/") });
             li.createSpan({ text: e.title });
             if (e.summary) {

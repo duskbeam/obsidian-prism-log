@@ -1,4 +1,4 @@
-import { App, Modal, Notice, Setting } from "obsidian";
+import { App, Modal, Notice, Setting, type ButtonComponent } from "obsidian";
 import {
   addRole,
   countRoleHits,
@@ -20,6 +20,22 @@ import {
   readWorld,
 } from "./data";
 import { getLocale, modelErrorText, t } from "./i18n";
+
+/**
+ * Mark a destructive button: setDestructive on Obsidian 1.13+, setWarning on older hosts.
+ *
+ * 危险按钮标记：Obsidian 1.13+ 用 setDestructive，旧宿主回退 setWarning。
+ */
+function markDestructive(button: ButtonComponent): void {
+  if (typeof button.setDestructive === "function") {
+    button.setDestructive();
+    return;
+  }
+  // pre-1.13 fallback: local signature without the deprecation marker
+  // 1.13 以前回退：通过去掉弃用标记的本地签名调用
+  const legacy = button as unknown as { setWarning: () => ButtonComponent };
+  legacy.setWarning();
+}
 
 /**
  * Role vocab UI layer: the settings-page vocab management section, the three-part
@@ -193,7 +209,7 @@ export class RoleGovernModal extends Modal {
           ? t("roleVocab.gov.confirmMerge")
           : t("roleVocab.gov.confirmRename");
     buttons.addButton((b) => {
-      if (spec.kind === "remove") b.setWarning();
+      if (spec.kind === "remove") markDestructive(b);
       return b.setButtonText(confirmText).onClick(() => void this.run(spec.onConfirm));
     });
     buttons.addButton((b) => b.setButtonText(t("roleVocab.action.cancel")).onClick(() => this.close()));
@@ -364,7 +380,7 @@ export class RolePromptModal extends Modal {
       // Focus on a button yields to native keyboard activation (Enter→click, single submit), otherwise double-fire
       // 焦点在按钮上让位原生键盘激活（Enter→click，单次提交），否则双触发
       if (e.key !== "Enter") return;
-      if (e.target instanceof HTMLButtonElement) return;
+      if ((e.target as Node | null)?.instanceOf(HTMLButtonElement)) return;
       void this.submit(name, desc);
     });
   }
@@ -520,12 +536,12 @@ async function buildVocabSection(
       .addButton((b) =>
         b.setButtonText(t("roleVocab.section.editDesc")).onClick(() => void promptDesc(app, role, refresh)),
       )
-      .addButton((b) =>
-        b
+      .addButton((b) => {
+        markDestructive(b);
+        return b
           .setButtonText(t("roleVocab.section.delete"))
-          .setWarning()
-          .onClick(() => void startRemove(app, role.name, onDataChanged, refresh)),
-      );
+          .onClick(() => void startRemove(app, role.name, onDataChanged, refresh));
+      });
   }
   new Setting(host)
     .setName(t("roleVocab.section.add"))

@@ -20,7 +20,7 @@ import {
   configPath,
   dataFileLanguage,
   ensureConfigFile,
-  ensurePrismlogDir,
+  ensurePrismLogDir,
   isLedgerPath,
   isScopedWeekNotePath,
   ledgerCorrectNumbers,
@@ -101,6 +101,12 @@ export interface PrismLogSettings {
    */
   uiScale: number;
   /**
+   * Gantt work-item column width in px (dragged from the header edge; clamped to 140–480)
+   *
+   * 甘特图工作项列宽（px；拖动表头右缘调整，夹紧在 140–480）
+   */
+  ganttLabelWidth: number;
+  /**
    * Ledger-existence decoration toggle (weekly-note editing: work-item titles not registered in the ledger get an amber wavy underline; on by default)
    *
    * 台账存在性装饰开关（周记编辑态：未登记台账的工作项标题画琥珀波浪线；默认开）
@@ -131,9 +137,9 @@ export interface PrismLogSettings {
    */
   journalShellCleanup: boolean;
   /**
-   * Sort sub-switch: on open, reorder work-item blocks by ledger order (on by default)
+   * Sort sub-switch: on open, order day sections chronologically and reorder work-item blocks by ledger order (on by default)
    *
-   * 排序子开关：打开时按台账序重排工作项块（默认开）
+   * 排序子开关：打开时按日期重排日小节、按台账序重排工作项块（默认开）
    */
   journalSortOnOpen: boolean;
   /**
@@ -185,6 +191,7 @@ export interface PrismLogSettings {
 const DEFAULT_SETTINGS: PrismLogSettings = {
   ganttScheme: "diamond",
   uiScale: 100,
+  ganttLabelWidth: 220,
   orphanDecor: true,
   journalFlatHeadings: true,
   flashScheme: "pulse",
@@ -286,12 +293,12 @@ function resolveUiLocale(preference: PrismLogSettings["interfaceLanguage"]): Loc
 }
 
 /**
- * PrismLog: three views (Gantt / work log / weekly report) sharing the md data sources under the scope
+ * Prism Log: three views (Gantt / work log / weekly report) sharing the md data sources under the scope
  * directory (the directory is configurable, default Prism Log/).
  * Data model: the ledger hierarchy governs fields (inheritance + overrides), weekly notes are pure logs,
  * status derives automatically; all write-backs go through vault.process.
  *
- * PrismLog：三视图（甘特图 / 工作日志 / 周报）共享作用域目录下的 md 数据源
+ * Prism Log：三视图（甘特图 / 工作日志 / 周报）共享作用域目录下的 md 数据源
  * （目录可配，默认 Prism Log/）。
  * 数据模型：台账层级管字段（继承+覆写），周记是纯日志，状态自动推导；
  * 写回一律通过 vault.process。
@@ -375,8 +382,8 @@ export default class PrismLogPlugin extends Plugin {
     ) {
       if (typeof this.settings[key] !== "boolean") this.settings[key] = true;
     }
-    // Normalize the scope directory and sync the data layer's single entry point (must precede ensurePrismlogDir - directory creation follows the scope)
-    // 作用域目录规整并同步数据层统一入口（必须早于 ensurePrismlogDir——目录确保跟随作用域）
+    // Normalize the scope directory and sync the data layer's single entry point (must precede ensurePrismLogDir - directory creation follows the scope)
+    // 作用域目录规整并同步数据层统一入口（必须早于 ensurePrismLogDir——目录确保跟随作用域）
     this.settings.scopeDir = normalizeScopeDir(
       typeof this.settings.scopeDir === "string" ? this.settings.scopeDir : DEFAULT_SCOPE_DIR,
     );
@@ -476,7 +483,7 @@ export default class PrismLogPlugin extends Plugin {
       });
     });
 
-    await ensurePrismlogDir(this.app);
+    await ensurePrismLogDir(this.app);
     // The config file (role vocabulary) is ensured to exist at startup (template = section placeholder +
     // empty table header; if it already exists it is left untouched).
     // The vault's in-memory file index is built only after ALL plugins have finished onload, so it cannot be
@@ -1059,12 +1066,12 @@ export default class PrismLogPlugin extends Plugin {
    * and persist; when the effective value changes, refresh the three views throttled (per-keystroke settings triggers
    * still produce only one refresh by the final value).
    * notice = the user-facing copy for the rename linkage; a missing directory is not created here - the first write
-   * goes through ensureLedgerFile -> ensurePrismlogDir which creates it.
+   * goes through ensureLedgerFile -> ensurePrismLogDir which creates it.
    *
    * 更新作用域目录（设置页输入或 rename 联动），同步数据层统一入口并落盘；
    * 生效值有变化时节流刷新三视图（设置页逐键触发也只按最终口径刷一次）。
    * notice = rename 联动时的用户提示文案；目录不存在不在此创建——首次写入时
-   * ensureLedgerFile → ensurePrismlogDir 会补建。
+   * ensureLedgerFile → ensurePrismLogDir 会补建。
    */
   applyScopeDir(raw: string, notice?: string): void {
     const next = normalizeScopeDir(raw);

@@ -554,7 +554,7 @@ test("heal blank lines between data rows on write-back, stripping consecutive bl
 // 台账夹具：共 24 行。第 15 行纯空行把 md 表格截断，第 16 行「Project Beta」成为表格外的孤儿行。
 const LEDGER_BLANK_LINE_SNAPSHOT = `# 台账
 
-工作项由 PrismLog 维护：下表一行 = 一个工作项，列即字段。层级由「层级编号」列表达：点号编号（1、1.1、1.2.3），由插件自动维护；同级顺序随表格行序。项目/角色/类型沿父链继承、子项可覆写；计划开始/计划结束（YYYY-MM-DD）不继承；状态由周记日志自动推导（无状态列）。空单元格 = 未声明；非法值视同缺失、原样保留。表格放不下的未知键行、坏值与自由文字写在表格后的保留区，插件解析时跳过、写回时原样保留。
+工作项由 Prism Log 维护：下表一行 = 一个工作项，列即字段。层级由「层级编号」列表达：点号编号（1、1.1、1.2.3），由插件自动维护；同级顺序随表格行序。项目/角色/类型沿父链继承、子项可覆写；计划开始/计划结束（YYYY-MM-DD）不继承；状态由周记日志自动推导（无状态列）。空单元格 = 未声明；非法值视同缺失、原样保留。表格放不下的未知键行、坏值与自由文字写在表格后的保留区，插件解析时跳过、写回时原样保留。
 
 | 层级编号 | 工作项           | 项目  | 角色         | 类型  | 计划开始       | 计划结束       |
 | --- | ------------- | --- | ---------- | --- | ---------- | ---------- |
@@ -585,7 +585,7 @@ test("ledger snapshot: blank lines transparent to parsing, reorder restores the 
   assert.equal(LEDGER_BLANK_LINE_SNAPSHOT.split("\n").length, 25);
   assert.ok(LEDGER_BLANK_LINE_SNAPSHOT.includes("\n\n| 4 | Project Beta"));
   assert.ok(LEDGER_BLANK_LINE_SNAPSHOT.includes("\n| 2.4 | Sample item 245796"));
-  const items = parseLedger("PRISMLOG/台账.md", LEDGER_BLANK_LINE_SNAPSHOT);
+  const items = parseLedger("Prism Log/台账.md", LEDGER_BLANK_LINE_SNAPSHOT);
   // blank lines are transparent: the orphan row "Project Beta" is still parsed
   // 空行透明：孤儿行「Project Beta」仍被解析
   assert.equal(items.length, 9);
@@ -639,7 +639,7 @@ test("ledger snapshot: blank lines transparent to parsing, reorder restores the 
   // preservation zone byte-identical
   // 保留区逐字节不动
   assert.deepEqual(out.slice(keep), LEDGER_BLANK_LINE_SNAPSHOT.split("\n").slice(16));
-  const after = parseLedger("PRISMLOG/台账.md", out.join("\n"));
+  const after = parseLedger("Prism Log/台账.md", out.join("\n"));
   // document order = target order
   // 文档序 = 目标序
   assert.deepEqual(after.map((i) => pathKey(i.parentPath.concat(i.title))), order);
@@ -1255,10 +1255,10 @@ test("empty/blank words hit zero; fullwidth-comma declarations still split; exac
 // 夹具用含中文目录名的路径串，断言目标是规整规则。
 test("normalize backslashes, repeated slashes, edge slashes, and whitespace, falling back to the default Prism Log on empty values", () => {
   assert.equal(DEFAULT_SCOPE_DIR, "Prism Log");
-  assert.equal(normalizeScopeDir("  笔记/PRISMLOG  "), "笔记/PRISMLOG");
+  assert.equal(normalizeScopeDir("  笔记/Prism Log  "), "笔记/Prism Log");
   // Windows backslashes normalized
   // Windows 反斜杠归一
-  assert.equal(normalizeScopeDir("A\\B\\PRISMLOG"), "A/B/PRISMLOG");
+  assert.equal(normalizeScopeDir("A\\B\\Prism Log"), "A/B/Prism Log");
   assert.equal(normalizeScopeDir("/A//B/"), "A/B");
   assert.equal(normalizeScopeDir(""), "Prism Log");
   assert.equal(normalizeScopeDir("   "), "Prism Log");
@@ -1284,23 +1284,23 @@ test("fall back to the default Prism Log for `..` segments and dot-prefixed segm
   assert.equal(normalizeScopeDir("..hidden"), "Prism Log");
   // normal values unaffected (consistent with the existing normalization behavior)
   // 正常值不受影响（与既有规整行为一致）
-  assert.equal(normalizeScopeDir("笔记/PRISMLOG"), "笔记/PRISMLOG");
-  assert.equal(normalizeScopeDir("A\\B//PRISMLOG/"), "A/B/PRISMLOG");
-  assert.equal(normalizeScopeDir("PRISMLOG"), "PRISMLOG");
+  assert.equal(normalizeScopeDir("笔记/Prism Log"), "笔记/Prism Log");
+  assert.equal(normalizeScopeDir("A\\B//Prism Log/"), "A/B/Prism Log");
+  assert.equal(normalizeScopeDir("Prism Log"), "Prism Log");
 });
 
 // Fixture uses directory and file paths; assertions target scope membership boundaries.
 // 夹具用目录与文件路径，断言目标是作用域判定边界。
 test("hit the scope directory itself and its descendants without false-hitting prefix-similar names", () => {
-  assert.equal(isPathInScope("PRISMLOG", "PRISMLOG"), true);
-  assert.equal(isPathInScope("PRISMLOG/台账.md", "PRISMLOG"), true);
-  assert.equal(isPathInScope("PRISMLOG/周报/周报 2026W46.md", "PRISMLOG"), true);
+  assert.equal(isPathInScope("Prism Log", "Prism Log"), true);
+  assert.equal(isPathInScope("Prism Log/台账.md", "Prism Log"), true);
+  assert.equal(isPathInScope("Prism Log/周报/周报 2026W46.md", "Prism Log"), true);
   // prefix-similar names must not false-hit
   // 前缀相似的名字不得误命中
-  assert.equal(isPathInScope("PRISMLOG2/台账.md", "PRISMLOG"), false);
-  assert.equal(isPathInScope("PRISMLOG备份", "PRISMLOG"), false);
-  assert.equal(isPathInScope("PRISMLOG", "A/PRISMLOG"), false);
-  assert.equal(isPathInScope("A/PRISMLOG/x.md", "A/PRISMLOG"), true);
+  assert.equal(isPathInScope("Prism Log2/台账.md", "Prism Log"), false);
+  assert.equal(isPathInScope("Prism Log备份", "Prism Log"), false);
+  assert.equal(isPathInScope("Prism Log", "A/Prism Log"), false);
+  assert.equal(isPathInScope("A/Prism Log/x.md", "A/Prism Log"), true);
 });
 
 // Fixture uses directory paths; assertions target the four rename-coupling cases and null otherwise.
@@ -1308,68 +1308,68 @@ test("hit the scope directory itself and its descendants without false-hitting p
 test("remap the scope through rename, sink, lift, and ancestor renames, returning null otherwise", () => {
   // renamed
   // 改名
-  assert.equal(scopeAfterRename("PRISMLOG", "NOTES", "PRISMLOG"), "NOTES");
+  assert.equal(scopeAfterRename("Prism Log", "NOTES", "Prism Log"), "NOTES");
   // sunk one level
   // 下沉一层
-  assert.equal(scopeAfterRename("PRISMLOG", "A/PRISMLOG", "PRISMLOG"), "A/PRISMLOG");
+  assert.equal(scopeAfterRename("Prism Log", "A/Prism Log", "Prism Log"), "A/Prism Log");
   // lifted to the root level
   // 上提到根层
-  assert.equal(scopeAfterRename("A/PRISMLOG", "PRISMLOG", "A/PRISMLOG"), "PRISMLOG");
+  assert.equal(scopeAfterRename("A/Prism Log", "Prism Log", "A/Prism Log"), "Prism Log");
   // ancestor renamed
   // 祖先改名
-  assert.equal(scopeAfterRename("A", "B", "A/PRISMLOG"), "B/PRISMLOG");
+  assert.equal(scopeAfterRename("A", "B", "A/Prism Log"), "B/Prism Log");
   // ancestor moved to a deeper directory
   // 祖先被挪到更深目录
   assert.equal(scopeAfterRename("A", "X/Y", "A/P/C"), "X/Y/P/C");
   // inside the scope
   // 作用域内部
-  assert.equal(scopeAfterRename("PRISMLOG/周报", "PRISMLOG/归档", "PRISMLOG"), null);
+  assert.equal(scopeAfterRename("Prism Log/周报", "Prism Log/归档", "Prism Log"), null);
   // unrelated to the scope
   // 与作用域无关
-  assert.equal(scopeAfterRename("别的目录", "其他", "PRISMLOG"), null);
+  assert.equal(scopeAfterRename("别的目录", "其他", "Prism Log"), null);
   // file level
   // 文件级
-  assert.equal(scopeAfterRename("PRISMLOG/台账.md", "PRISMLOG/旧台账.md", "PRISMLOG"), null);
+  assert.equal(scopeAfterRename("Prism Log/台账.md", "Prism Log/旧台账.md", "Prism Log"), null);
 });
 
 // Fixture uses directory and file paths; assertions target move-out detection and scope-rename avoidance.
 // 夹具用目录与文件路径，断言目标是移出判定与整体搬家不误报。
 test("flag moves out of scope only, not renames or moves inside it, and stay silent when the scope itself moved", () => {
   assert.equal(
-    movedOutOfScope("PRISMLOG/20261109-20261115.md", "归档/20261109-20261115.md", "PRISMLOG"),
+    movedOutOfScope("Prism Log/20261109-20261115.md", "归档/20261109-20261115.md", "Prism Log"),
     true,
   );
   // directory moved out
   // 目录被挪出
-  assert.equal(movedOutOfScope("PRISMLOG/周报", "周报备份", "PRISMLOG"), true);
+  assert.equal(movedOutOfScope("Prism Log/周报", "周报备份", "Prism Log"), true);
   // renamed inside the scope
   // 作用域内改名
-  assert.equal(movedOutOfScope("PRISMLOG/a.md", "PRISMLOG/b.md", "PRISMLOG"), false);
+  assert.equal(movedOutOfScope("Prism Log/a.md", "Prism Log/b.md", "Prism Log"), false);
   // moved in
   // 移入
-  assert.equal(movedOutOfScope("外部.md", "PRISMLOG/外部.md", "PRISMLOG"), false);
-  assert.equal(movedOutOfScope("别的/x.md", "别的/y.md", "PRISMLOG"), false);
+  assert.equal(movedOutOfScope("外部.md", "Prism Log/外部.md", "Prism Log"), false);
+  assert.equal(movedOutOfScope("别的/x.md", "别的/y.md", "Prism Log"), false);
   // the whole scope renamed: the caller first converts via scopeAfterRename → judged "not moved out" against the new scope
   // 整个作用域被改名：调用方先 scopeAfterRename 换算 → 以新作用域判定为"未移出"
-  const next = scopeAfterRename("PRISMLOG", "NOTES", "PRISMLOG");
+  const next = scopeAfterRename("Prism Log", "NOTES", "Prism Log");
   assert.ok(next);
-  assert.equal(movedOutOfScope("PRISMLOG", "NOTES", next!), false);
+  assert.equal(movedOutOfScope("Prism Log", "NOTES", next!), false);
 });
 
 // Fixture uses week-note file paths in and around the scope; assertions target top-level name matching.
 // 夹具用作用域内外的周记文件路径，断言目标是仅顶层命名命中。
 test("match only top-level YYYYMMDD-YYYYMMDD.md week notes in the scope, ignoring subdirectories, legacy naming, and neighbors", () => {
-  assert.equal(matchWeekNotePath("PRISMLOG/20261109-20261115.md", "PRISMLOG"), "20261109-20261115");
+  assert.equal(matchWeekNotePath("Prism Log/20261109-20261115.md", "Prism Log"), "20261109-20261115");
   assert.equal(matchWeekNotePath("笔记/PL/20261228-20270103.md", "笔记/PL"), "20261228-20270103");
   // not top-level
   // 非顶层
-  assert.equal(matchWeekNotePath("PRISMLOG/sub/20261109-20261115.md", "PRISMLOG"), null);
+  assert.equal(matchWeekNotePath("Prism Log/sub/20261109-20261115.md", "Prism Log"), null);
   // legacy naming not read
   // 旧命名不读取
-  assert.equal(matchWeekNotePath("PRISMLOG/2026-W44.md", "PRISMLOG"), null);
-  assert.equal(matchWeekNotePath("PRISMLOG/台账.md", "PRISMLOG"), null);
-  assert.equal(matchWeekNotePath("PRISMLOG2/20261109-20261115.md", "PRISMLOG"), null);
-  assert.equal(matchWeekNotePath("其他/20261109-20261115.md", "PRISMLOG"), null);
+  assert.equal(matchWeekNotePath("Prism Log/2026-W44.md", "Prism Log"), null);
+  assert.equal(matchWeekNotePath("Prism Log/台账.md", "Prism Log"), null);
+  assert.equal(matchWeekNotePath("Prism Log2/20261109-20261115.md", "Prism Log"), null);
+  assert.equal(matchWeekNotePath("其他/20261109-20261115.md", "Prism Log"), null);
 });
 
 // ---------- Hardening: empty ledger / parent-only items / four-level nesting limit / same-parent duplicates / bad-date matrix ----------
@@ -1413,7 +1413,7 @@ test("handle top-level items without descendants: default inheritance, zero gant
     ledRow("1", "甲", "", "", "", "", ""),
     ledRow("2", "乙", "P1", "架构", "需求型", "", "2026-11-20"),
   ].join("\n");
-  const items = parseLedger("PRISMLOG/台账.md", body);
+  const items = parseLedger("Prism Log/台账.md", body);
   assert.ok(items.every((i) => i.parentPath.length === 0 && i.level === 1));
   const resolved = resolveLedger(items);
   // no inheritance chain and no declaration → default project/roles; type is optional (no default) → empty string
@@ -1492,7 +1492,7 @@ test("parse the full journal ### to ###### chain, keep ####### as prose, and rej
     ledRow("1.1.1.1.1.1", "更深", "", "", "", "", ""),
     ledRow("1.1.1.2", "D二", "", "", "", "", ""),
   ].join("\n");
-  const detailed = parseLedgerDetailed("PRISMLOG/台账.md", ledgerBody);
+  const detailed = parseLedgerDetailed("Prism Log/台账.md", ledgerBody);
   assert.deepEqual(
     detailed.items.map((i) => `${i.title}@${i.parentPath.join("/")}`),
     // 太深/更深 are invalid; D二 still hangs under C

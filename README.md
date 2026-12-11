@@ -1,8 +1,8 @@
-# PrismLog (棱记)
+# Prism Log (棱记)
 
 English | [简体中文](README.zh-CN.md)
 
-PrismLog is an Obsidian plugin for multi-role, multi-project work item management. Structured fields live in a Markdown ledger table, progress lives in weekly journals kept as plain logs, and work item status is derived automatically from the journal content. Three views — Gantt chart, work log, and weekly/monthly report — read the same files under a configurable scope folder. The interface and the data are both bilingual (English and Chinese), the work item type can be left empty or customized, and the plugin has zero third-party runtime dependencies.
+Prism Log is an Obsidian plugin for multi-role, multi-project work item management. Structured fields live in a Markdown ledger table, progress lives in weekly journals kept as plain logs, and work item status is derived automatically from the journal content. Three views — Gantt chart, work log, and weekly/monthly report — read the same files under a configurable scope folder. The interface and the data are both bilingual (English and Chinese), the work item type can be left empty or customized, and the plugin has zero third-party runtime dependencies.
 
 All data stays in your own vault as plain Markdown files, under the scope folder `Prism Log/` by default. The plugin relies on no proprietary format and never accesses the network.
 
@@ -12,7 +12,7 @@ All data stays in your own vault as plain Markdown files, under the scope folder
 |---|---|
 | **Ledger** | One row per work item in a Markdown table; columns are fields, holding the project, roles, type and plan dates. Hierarchy is stored in a required, plugin-maintained Outline Number column (`1`, `1.1`, `1.2.3`); the prefix gives parent and level, while row order gives sibling order. Project, roles and type inherit along the parent chain and are overridden when a row declares its own value; plan dates never inherit. Names only need to be unique within the same parent. Every field except the outline number and work item name is optional. |
 | **Work item dialog** | Create or edit a work item with title, parent, project, type, roles, plan start and plan end. Duplicate names under the same parent are rejected. Saving writes to the ledger and opens it at the row. Roles are picked from the vocabulary as checkboxes, with free typing as a fallback. |
-| **Gantt chart** | Work items as a collapsible ledger tree with one indentation step per level. Bars colored by status (Not Started, In Progress, Blocked, Done); three swappable plan/actual display schemes (Milestone diamond, Dual-track, Plan background band); today line, weekend shading, week/month ticks, role filter, locate-today, date-column hover highlight, and drag to reorder within a level (the ledger follows). Click a row title to edit the item, or a date cell to open that week's journal at the matching day. |
+| **Gantt chart** | Work items as a collapsible ledger tree with one indentation step per level. Bars colored by status (Not Started, In Progress, Blocked, Done); three swappable plan/actual display schemes (Milestone diamond, Dual-track, Plan background band); today line, weekend shading, week/month ticks, sticky header, draggable work-item column width, role filter, locate-today, date-column hover highlight, and drag to reorder within a level (the ledger follows). Click a row title to edit the item, or a date cell to open that week's journal at the matching day with the editor focused. |
 | **Work log** | Journal entries merged per work item, with project/type/roles/status/plan-end chips appearing only once in the group header and days in ascending order. Search by title or content, filter by date range, project, roles or status, and click the group header or a day entry to jump back to the exact journal position. |
 | **Weekly / monthly report** | Pick a week or month, page through periods, and read a project → role → status aggregation with status recomputed as of the period end. Entries carry their outline numbers in an aligned column, with the text column flush; items with no project or no role are grouped under **Uncategorized**. Copy as Markdown with one click, or export the report as a Markdown file into the `Reports/` (`周报/` in Chinese) subfolder of the scope folder. |
 | **Due-date reminders** | Scan plan end dates plus derived status. Overdue and due-today items always remind; upcoming items follow a configurable lead time. Notices and a status-bar badge; at most one reminder per item per day. Done items are exempt; blocked items are flagged. |
@@ -20,7 +20,7 @@ All data stays in your own vault as plain Markdown files, under the scope folder
 | **Scope folder** | All data lives under a configurable root folder (default `Prism Log/`). The plugin follows renames and moves made in Obsidian, warns when a data file is moved out of scope, and never deletes data files. |
 | **Bilingual** | Interface in English or Chinese, following Obsidian automatically or set manually. The parser accepts English and Chinese ledger headers, status marker words, type values and day/week headings; write-back keeps the dialect already used by the document. The data file name language can be switched. |
 | **Journal editor** | Amber wavy underline on work-item headings that are missing from the ledger, heading indentation guides, landing flash after jumps from the Gantt chart or work log, work-item heading completion, status-word completion, a jump-to-today-section command, a register-heading-to-ledger command, and flattened heading sizes in edit mode for a code-editor feel. |
-| **Journal maintenance** | On opening or jumping into a journal, remove empty heading shells from past days and reorder work items to ledger order. Today's section is exempt; content and prose lines are not deleted. Each part can be switched off in settings; a manual cleanup command is also available. |
+| **Journal maintenance** | On opening or jumping into a journal, remove empty heading shells from past days, order day sections chronologically, and reorder work items to ledger order. Today's section is exempt; content and prose lines are not deleted. Each part can be switched off in settings; a manual cleanup command is also available. |
 | **Plain Markdown data** | No database and no proprietary format. The ledger, config, journals and exported reports are plain-text Markdown files that remain readable and editable without the plugin. The plugin never goes online; uninstalling or rolling back the plugin never damages your data. |
 
 ## Installation
@@ -29,7 +29,7 @@ All data stays in your own vault as plain Markdown files, under the scope folder
 
 1. Download the latest `main.js`, `manifest.json` and `styles.css` from this repository's GitHub Releases page.
 2. Place the three files in `<Vault>/.obsidian/plugins/prism-log/` (create the folders if they do not exist).
-3. In Obsidian, open **Settings → Community plugins**, turn off Restricted mode, and enable **PrismLog**.
+3. In Obsidian, open **Settings → Community plugins**, turn off Restricted mode, and enable **Prism Log**.
 
 ```
 main.js / manifest.json / styles.css  →  <Vault>/.obsidian/plugins/prism-log/
@@ -65,11 +65,11 @@ npm run build
 
 ### Quick start
 
-1. Install and enable the plugin. On first load PrismLog creates only the scope folder (default `Prism Log/`) and its config file; the ledger is created when the first work item is saved.
+1. Install and enable the plugin. On first load Prism Log creates only the scope folder (default `Prism Log/`) and its config file; the ledger is created when the first work item is saved.
 2. Run **New work item** from the command palette and fill in the title. Project, type, roles and plan dates can be left empty.
 3. Write this week's journal. Use **Jump to today's section** to create the current week's file and today's day heading, or create `YYYYMMDD-YYYYMMDD.md` in the scope folder yourself. Add `###` work-item headings and `-` bullet entries underneath.
 4. Open the Gantt chart from the left ribbon icon. The work log and weekly/monthly report views open from the command palette (**Open work log view**, **Open weekly report view**), and all three views can also be opened through the URI `obsidian://prism-log?view=gantt`, `?view=log`, `?view=report`.
-5. Adjust the scope folder, data file language, interface language and other options in **Settings → PrismLog**.
+5. Adjust the scope folder, data file language, interface language and other options in **Settings → Prism Log**.
 
 The plugin ships without default hotkeys. Bind your own under **Settings → Hotkeys** if you want quick access to the views or to **New work item**.
 
@@ -219,7 +219,7 @@ npm test        # full test suite
 
 ## Supported versions
 
-- Current version: **0.1.3**.
+- Current version: **0.2.0**.
 - Minimum Obsidian version: **1.8.7**, as declared by `minAppVersion` in `manifest.json`. The plugin uses `getLanguage` for host-language detection, which first appeared in 1.8.7 (`removeCommand`, used on startup, requires 1.7.2).
 - Desktop only: the manifest sets `isDesktopOnly: true`.
 - Interface-language auto-detection uses the host language API when available; on older hosts it falls back to English. English or Chinese can always be chosen manually in settings.
@@ -227,7 +227,7 @@ npm test        # full test suite
 
 ## License
 
-PrismLog is released under the [MIT License](LICENSE); the license text is in the repository root.
+Prism Log is released under the [MIT License](LICENSE); the license text is in the repository root.
 
 - **Runtime:** zero third-party dependencies. The modules provided by the host and kept external are `obsidian`, `@codemirror/state` and `@codemirror/view`; `main.js` bundles no third-party code.
 - **Build time:** the toolchain consists of TypeScript, esbuild, Node type definitions and the CodeMirror type packages, all under MIT or Apache-2.0 licenses.

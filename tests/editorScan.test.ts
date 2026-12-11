@@ -183,7 +183,7 @@ test("headingLevelOf needs no day context: ## note sections and stray ### before
 // Fixture: a weekly-note path with directory and .md extension; asserts stem extraction.
 // 夹具：带目录与 .md 后缀的周记路径；断言主干提取。
 test("weekNoteStem strips directory and .md extension: only 3 characters removed, stem intact", () => {
-  assert.equal(weekNoteStem("PRISMLOG/20261109-20261115.md"), "20261109-20261115");
+  assert.equal(weekNoteStem("Prism Log/20261109-20261115.md"), "20261109-20261115");
 });
 
 // Fixture: bare file name, extension-less and non-md names (incl. a zh file name); asserts passthrough stems.
@@ -191,7 +191,7 @@ test("weekNoteStem strips directory and .md extension: only 3 characters removed
 test("weekNoteStem handles bare file names, missing extensions and non-md names", () => {
   assert.equal(weekNoteStem("20261109-20261115.md"), "20261109-20261115");
   assert.equal(weekNoteStem("20261109-20261115"), "20261109-20261115");
-  assert.equal(weekNoteStem("PRISMLOG/台账.md"), "台账");
+  assert.equal(weekNoteStem("Prism Log/台账.md"), "台账");
 });
 
 // ---------- findSimilarTitles (the fuzzy-hover similarity lookup; these assertions pin the contract any implementation must satisfy) ----------

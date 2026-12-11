@@ -76,7 +76,7 @@ const en = {
 
   // ---------- ganttView (gantt view) ----------
   // ---------- ganttView（甘特图视图） ----------
-  "view.gantt.name": "PrismLog Gantt",
+  "view.gantt.name": "Prism Log Gantt",
   "gantt.hover.planEnd": "Plan end: {planEnd}",
   "gantt.hover.planStart": "Plan start: {planStart}",
   "gantt.hover.planWindow": "Plan window: {start} ~ {end}",
@@ -121,6 +121,7 @@ const en = {
   "gantt.empty.noItems":
     "No work items in the ledger yet. Click \"{newBtn}\" to create one, or edit {ledger} directly (one row per work item; hierarchy goes in the \"Outline Number\" (\"层级编号\") column).",
   "gantt.header.workItems": "Work items",
+  "gantt.header.resizeHint": "Drag to resize the work-item column",
   "gantt.title.planInfo": " · Plan {start} ~ {end}",
   "gantt.title.noPlan": " · No plan dates",
   "gantt.title.recordedIn": " · Recorded in {weeks}",
@@ -146,7 +147,7 @@ const en = {
 
   // ---------- logView (work log view) ----------
   // ---------- logView（工作日志视图） ----------
-  "view.log.name": "PrismLog Work Log",
+  "view.log.name": "Prism Log Work Log",
   "log.search.placeholder": "Search titles and content…",
   "log.filter.from": "Start date",
   "log.filter.to": "End date",
@@ -166,7 +167,7 @@ const en = {
 
   // ---------- reportView (weekly/monthly report view) ----------
   // ---------- reportView（周报/月报视图） ----------
-  "view.report.name": "PrismLog Report",
+  "view.report.name": "Prism Log Report",
   "report.mode.week": "Weekly report",
   "report.mode.month": "Monthly report",
   // The kind word: one source for three touchpoints (copy notice/body header/export file
@@ -241,7 +242,7 @@ const zh: Record<keyof typeof en, string> = {
 
   // ---------- ganttView (gantt view) ----------
   // ---------- ganttView（甘特图视图） ----------
-  "view.gantt.name": "PrismLog 甘特图",
+  "view.gantt.name": "Prism Log 甘特图",
   "gantt.hover.planEnd": "计划结束 {planEnd}",
   "gantt.hover.planStart": "计划开始 {planStart}",
   "gantt.hover.planWindow": "计划窗口 {start} ~ {end}",
@@ -280,6 +281,7 @@ const zh: Record<keyof typeof en, string> = {
   "gantt.empty.noItems":
     "台账中还没有工作项。点击「{newBtn}」创建，或直接编辑 {ledger}（表格一行 = 一个工作项，层级写在「层级编号」（Outline Number）列）。",
   "gantt.header.workItems": "工作项",
+  "gantt.header.resizeHint": "拖动调整工作项列宽",
   "gantt.title.planInfo": " · 计划 {start} ~ {end}",
   "gantt.title.noPlan": " · 无计划日期",
   "gantt.title.recordedIn": " · 记录于 {weeks}",
@@ -298,7 +300,7 @@ const zh: Record<keyof typeof en, string> = {
 
   // ---------- logView (work log view) ----------
   // ---------- logView（工作日志视图） ----------
-  "view.log.name": "PrismLog 工作日志",
+  "view.log.name": "Prism Log 工作日志",
   "log.search.placeholder": "搜索标题与内容…",
   "log.filter.from": "开始日期",
   "log.filter.to": "结束日期",
@@ -314,7 +316,7 @@ const zh: Record<keyof typeof en, string> = {
 
   // ---------- reportView (weekly/monthly report view) ----------
   // ---------- reportView（周报/月报视图） ----------
-  "view.report.name": "PrismLog 周报",
+  "view.report.name": "Prism Log 周报",
   "report.mode.week": "周报",
   "report.mode.month": "月报",
   "report.kind.week": "周报",

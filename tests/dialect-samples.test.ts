@@ -37,7 +37,7 @@ const read = (name: string) => readFileSync(join(DIR, name), "utf8");
 // name table, and the weekly-note names consist of digits and hyphens only.
 // 传给解析函数的路径是既有中文数据所用的中文方言路径：
 // 台账文件名取自模型的文件名表，周记文件名只含数字与连字符。
-const LEDGER_PATH = `PRISMLOG/${DATA_FILE_NAMES.ledger.zh}`;
+const LEDGER_PATH = `Prism Log/${DATA_FILE_NAMES.ledger.zh}`;
 
 const MON46 = parseDay("2026-11-09");
 
@@ -52,7 +52,7 @@ function loadWorld() {
   for (const name of ["20261102-20261108.md", "20261109-20261115.md", "20261116-20261122.md", "20261228-20270103.md"]) {
     const stem = name.replace(/\.md$/, "");
     const range = parseWeekFileName(stem)!;
-    days.push(...parseJournalWeek(`PRISMLOG/${name}`, stem, range[0], read(name), keys));
+    days.push(...parseJournalWeek(`Prism Log/${name}`, stem, range[0], read(name), keys));
   }
   return { items, days };
 }
@@ -96,7 +96,7 @@ test("zh sample W46 weekly note: parsing incl. the November 13 section", () => {
   const { items } = loadWorld();
   const keys = new Set(items.map((i) => pathKey(i.parentPath.concat(i.title))));
   const w46 = parseJournalWeek(
-    "PRISMLOG/20261109-20261115.md",
+    "Prism Log/20261109-20261115.md",
     "20261109-20261115",
     MON46,
     read("20261109-20261115.md"),

@@ -17,7 +17,7 @@
  * 纯符号串（⏰ N、N% 等）不入词典。
  */
 const en = {
-  "main.ribbon.gantt": "PrismLog Gantt",
+  "main.ribbon.gantt": "Prism Log Gantt",
   "main.cmd.createWorkItem": "New work item",
   "main.cmd.openGanttView": "Open Gantt view",
   "main.cmd.openLogView": "Open work log view",
@@ -26,13 +26,13 @@ const en = {
   "main.cmd.registerHeadingToLedger": "Register a heading into the ledger",
   "main.cmd.cleanupCurrentJournal": "Clean up bare heading shells in the current weekly journal",
   "main.cmd.correctLedgerNumbers": "Correct outline numbers",
-  "main.notice.ledgerIssues": "PrismLog: ledger outline-number issues: {issues}",
+  "main.notice.ledgerIssues": "Prism Log: ledger outline-number issues: {issues}",
   "main.notice.ledgerIssuesMore": " (+{count} more)",
   "main.notice.ledgerIssuesHint": ' Run the "{command}" command to fix auto-fixable items.',
-  "main.notice.ledgerCorrected": "PrismLog: outline numbers corrected",
-  "main.notice.ledgerCorrectNone": "PrismLog: outline numbers are already correct",
+  "main.notice.ledgerCorrected": "Prism Log: outline numbers corrected",
+  "main.notice.ledgerCorrectNone": "Prism Log: outline numbers are already correct",
   "main.notice.ledgerCorrectFailed":
-    "PrismLog: could not correct outline numbers automatically ({msg})",
+    "Prism Log: could not correct outline numbers automatically ({msg})",
   "ledger.issue.outlineMissingColumn": "The ledger is missing the Outline Number column",
   "ledger.issue.outlineMissing": "Line {line}: the work item is missing an Outline Number",
   "ledger.issue.outlineInvalid": 'Line {line}: invalid Outline Number "{outline}"',
@@ -47,8 +47,8 @@ const en = {
   "ledger.issue.outlineReparent":
     '"{title}" changed parent ({oldPath} -> {newPath}); historical journal entries may become unlinked',
   "main.notice.cleanupNotJournal":
-    "PrismLog: The active file is not an in-scope journal (nothing to clean)",
-  "main.notice.cleanupFailed": "PrismLog: Failed to clean bare heading shells in the journal ({msg})",
+    "Prism Log: The active file is not an in-scope journal (nothing to clean)",
+  "main.notice.cleanupFailed": "Prism Log: Failed to clean bare heading shells in the journal ({msg})",
   // {name} = the config file name actually operated on: main.ts passes the file-name part of
   // the path resolved by configPath(app) (the resolution includes the legacy fallback and
   // describes the copy really being operated on); the entry does not hard-code a file name;
@@ -56,25 +56,25 @@ const en = {
   // {name} = 实际操作的配置文件名：main.ts 传 configPath(app) 解析出的路径的文件名部分（解析含
   // legacy 回落，描述的是真正被操作的那份），词条不写死文件名；两侧占位符集合一致（{name}/{msg}）
   "main.notice.configInitFailed":
-    "PrismLog: Failed to initialize {name} ({msg}); the role vocabulary is unavailable for now",
+    "Prism Log: Failed to initialize {name} ({msg}); the role vocabulary is unavailable for now",
   "main.notice.scopeFollowRenamed": 'Scope folder updated to "{next}/" after rename',
   "main.notice.movedOutOfScope":
-    'PrismLog: "{oldPath}" moved out of the scope folder "{scopeDir}/"; its data is no longer read by the plugin (files were not deleted; move it back to restore)',
+    'Prism Log: "{oldPath}" moved out of the scope folder "{scopeDir}/"; its data is no longer read by the plugin (files were not deleted; move it back to restore)',
   "main.notice.registerNoParentContext":
-    "PrismLog: Could not determine the parent-chain context of this heading; place the cursor on a work-item heading line and try again",
-  "main.notice.prefixWrapper": "PrismLog: {notice}",
+    "Prism Log: Could not determine the parent-chain context of this heading; place the cursor on a work-item heading line and try again",
+  "main.notice.prefixWrapper": "Prism Log: {notice}",
   "main.notice.openSettingsFail":
-    "Could not open settings; go to Settings → Community plugins → PrismLog",
+    "Could not open settings; go to Settings → Community plugins → Prism Log",
   "main.setting.helpTitle": "Installation & data storage (offline machines)",
   "main.setting.helpLocalData":
     "All data stays local: the plugin only reads/writes Markdown files under the scope folder (default Prism Log/) and never goes online.",
   "main.setting.helpInstall":
     "On a new machine: copy main.js, manifest.json and styles.css to plugins/prism-log/ inside the vault's configuration folder (create the folder if missing); no Node/npm needed on offline machines.",
   "main.setting.helpEnable":
-    "Enable: Obsidian Settings → Community plugins → turn off Restricted mode → enable PrismLog.",
+    "Enable: Obsidian Settings → Community plugins → turn off Restricted mode → enable Prism Log.",
   "main.setting.scopeDir.name": "Scope folder",
   "main.setting.scopeDir.desc":
-    "The folder PrismLog reads and writes (ledger, journals, config and report exports live under it). Default: Prism Log. Changes apply immediately but files are not migrated; if the folder is renamed/moved in Obsidian the plugin follows automatically. A missing folder is created on first write.",
+    "The folder Prism Log reads and writes (ledger, journals, config and report exports live under it). Default: Prism Log. Changes apply immediately but files are not migrated; if the folder is renamed/moved in Obsidian the plugin follows automatically. A missing folder is created on first write.",
   // data-file-name language setting: file names belong to the data layer and are not
   // translated — in the option display words each file name speaks its own language. The
   // desc's five points: file names + new-file template language / default English / automatic
@@ -112,13 +112,13 @@ const en = {
     "Highlight animation on the target line after Gantt/log jumps into a journal. Read at each jump dispatch, so changes take effect immediately.",
   "main.setting.journalMaintenance.name": "Journal maintenance",
   "main.setting.journalMaintenance.desc":
-    "Auto-maintain in-scope journals on open/jump-in (800ms debounce): clean bare heading shells + reorder work items to ledger order. Past days only (today's section never touched), silent with no popups, zero writes when nothing changed; prose stays pinned in place while sorting, day headings never reorder. Manually inserted headings (click-to-add) always go in ledger order regardless of this switch; the explicit cleanup command ignores it too.",
+    "Auto-maintain in-scope journals on open/jump-in (800ms debounce): clean bare heading shells + order day sections chronologically + reorder work items to ledger order. Past days only (today's section never touched), silent with no popups, zero writes when nothing changed; prose stays pinned in place while sorting, day headings are ordered by date. Manually inserted headings (click-to-add) always go in ledger order regardless of this switch; the explicit cleanup command ignores it too.",
   "main.setting.journalShellCleanup.name": "Clean bare heading shells of past days",
   "main.setting.journalShellCleanup.desc":
     'During maintenance, silently delete bare heading shells from past days that have no content lines under them (parents reduced to bare shells are pruned recursively in the same pass); headings with any content line (including empty `- ` lines) are not shells, and prose lines under a heading are never deleted or moved. Safety net = the Obsidian core plugin "File recovery" (on by default, can roll back recent whole-file snapshots).',
-  "main.setting.journalSortOnOpen.name": "Sort to ledger order on open",
+  "main.setting.journalSortOnOpen.name": "Sort day sections and work items on open",
   "main.setting.journalSortOnOpen.desc":
-    "During maintenance, reorder work-item blocks in each day section to ledger order (same as Gantt row order): linked items first in ledger order, unlinked ones last keeping their relative order; line order inside a block is kept, free lines without headings stay put, day headings never reorder.",
+    "During maintenance, order day sections chronologically (Monday to Sunday), then reorder work-item blocks in each day section to ledger order (same as Gantt row order): linked items first in ledger order, unlinked ones last keeping their relative order; line order inside a block is kept, free lines without headings stay put, a day's content moves with its day.",
   "main.setting.remindEnabled.name": "Enable due reminders",
   "main.setting.remindEnabled.desc":
     "Scans the ledger's \"Plan End\" + statuses derived from journals: due-today / due-soon / overdue reminders (Done items exempt, Blocked items flagged). Each item reminds at most once a day; the ⏰ status-bar badge always shows the due count, click it to open the Gantt view.",
@@ -144,10 +144,10 @@ const en = {
   // {leadText} 仍为 model remindLeadText 原值（model.ts 不在本片翻译）
   "remind.targetLine": '"{path}"{mark}{leadText} (plan end {planEnd})',
   "remind.mark.blocked": "Blocked, ",
-  "remind.badgeTooltip": "PrismLog due reminders (click to open the Gantt view):\n{lines}",
-  "remind.noticeHead": "PrismLog due reminders ({n} due, each item reminded at most once a day):",
+  "remind.badgeTooltip": "Prism Log due reminders (click to open the Gantt view):\n{lines}",
+  "remind.noticeHead": "Prism Log due reminders ({n} due, each item reminded at most once a day):",
   "remind.noticeSummary":
-    "PrismLog due reminders: {total} due/overdue (first {limit}: {titles}…), click the ⏰ status-bar badge to see all",
+    "Prism Log due reminders: {total} due/overdue (first {limit}: {titles}…), click the ⏰ status-bar badge to see all",
   "data.err.parentNotFound": 'Parent not found in the ledger: "{path}"',
   "data.err.whereUnder": 'under "{path}"',
   "data.err.whereInLedger": "in the ledger",
@@ -170,7 +170,7 @@ const en = {
 };
 
 const zh: Record<keyof typeof en, string> = {
-  "main.ribbon.gantt": "PrismLog 甘特图",
+  "main.ribbon.gantt": "Prism Log 甘特图",
   "main.cmd.createWorkItem": "新建工作项",
   "main.cmd.openGanttView": "打开甘特图视图",
   "main.cmd.openLogView": "打开工作日志视图",
@@ -179,12 +179,12 @@ const zh: Record<keyof typeof en, string> = {
   "main.cmd.registerHeadingToLedger": "登记标题到台账",
   "main.cmd.cleanupCurrentJournal": "清理当前周记空标题壳",
   "main.cmd.correctLedgerNumbers": "校正层级编号",
-  "main.notice.ledgerIssues": "PrismLog：台账层级编号有问题：{issues}",
+  "main.notice.ledgerIssues": "Prism Log：台账层级编号有问题：{issues}",
   "main.notice.ledgerIssuesMore": "（另有 {count} 项）",
   "main.notice.ledgerIssuesHint": " 可运行「{command}」处理可自动修复项。",
-  "main.notice.ledgerCorrected": "PrismLog：层级编号已校正",
-  "main.notice.ledgerCorrectNone": "PrismLog：层级编号无需校正",
-  "main.notice.ledgerCorrectFailed": "PrismLog：无法自动校正层级编号（{msg}）",
+  "main.notice.ledgerCorrected": "Prism Log：层级编号已校正",
+  "main.notice.ledgerCorrectNone": "Prism Log：层级编号无需校正",
+  "main.notice.ledgerCorrectFailed": "Prism Log：无法自动校正层级编号（{msg}）",
   "ledger.issue.outlineMissingColumn": "台账缺少「层级编号」列",
   "ledger.issue.outlineMissing": "第 {line} 行：工作项缺少层级编号",
   "ledger.issue.outlineInvalid": "第 {line} 行：层级编号「{outline}」不合法",
@@ -195,26 +195,26 @@ const zh: Record<keyof typeof en, string> = {
   "ledger.issue.titleDuplicate": "第 {line} 行：同一父项下已存在同名工作项「{title}」",
   "ledger.issue.outlineReparent":
     "「{title}」的父级已变化（{oldPath} → {newPath}），历史周记可能失联",
-  "main.notice.cleanupNotJournal": "PrismLog：当前活动文件不是作用域内的周记（无需清理）",
-  "main.notice.cleanupFailed": "PrismLog：清理周记空标题壳失败（{msg}）",
-  "main.notice.configInitFailed": "PrismLog：{name} 初始化失败（{msg}），词表功能暂不可用",
+  "main.notice.cleanupNotJournal": "Prism Log：当前活动文件不是作用域内的周记（无需清理）",
+  "main.notice.cleanupFailed": "Prism Log：清理周记空标题壳失败（{msg}）",
+  "main.notice.configInitFailed": "Prism Log：{name} 初始化失败（{msg}），词表功能暂不可用",
   "main.notice.scopeFollowRenamed": "作用域目录已随重命名更新为「{next}/」",
   "main.notice.movedOutOfScope":
-    "PrismLog：「{oldPath}」已移出作用域目录「{scopeDir}/」，其中数据不再被插件读取（文件未删除，移回作用域即恢复）",
+    "Prism Log：「{oldPath}」已移出作用域目录「{scopeDir}/」，其中数据不再被插件读取（文件未删除，移回作用域即恢复）",
   "main.notice.registerNoParentContext":
-    "PrismLog：未能识别该标题的父链上下文，请把光标放在工作项标题行上重试",
-  "main.notice.prefixWrapper": "PrismLog：{notice}",
-  "main.notice.openSettingsFail": "未能打开设置页，请从「设置 → 第三方插件 → PrismLog」进入",
+    "Prism Log：未能识别该标题的父链上下文，请把光标放在工作项标题行上重试",
+  "main.notice.prefixWrapper": "Prism Log：{notice}",
+  "main.notice.openSettingsFail": "未能打开设置页，请从「设置 → 第三方插件 → Prism Log」进入",
   "main.setting.helpTitle": "安装与数据存放（离线机器）",
   "main.setting.helpLocalData":
     "数据全在本机：插件只读写「作用域目录」（默认 Prism Log/）下的 Markdown 文件，不联网。",
   "main.setting.helpInstall":
     "新机器安装：把构建产物 main.js、manifest.json、styles.css 三个文件拷贝到仓库「配置目录」下的 plugins/prism-log/（目录不存在就手动新建）；离线机器不需要 Node/npm。",
   "main.setting.helpEnable":
-    "启用：Obsidian「设置 → 第三方插件」→ 关闭受限模式 → 打开 PrismLog。",
+    "启用：Obsidian「设置 → 第三方插件」→ 关闭受限模式 → 打开 Prism Log。",
   "main.setting.scopeDir.name": "作用域目录",
   "main.setting.scopeDir.desc":
-    "PrismLog 读写数据的目录（台账、周记、配置、周报导出都在其下），默认 Prism Log。改动即时生效，但不迁移旧目录里的文件；目录在 Obsidian 中被重命名/移动时插件会自动跟随更新。目录不存在时，首次写入会自动创建。",
+    "Prism Log 读写数据的目录（台账、周记、配置、周报导出都在其下），默认 Prism Log。改动即时生效，但不迁移旧目录里的文件；目录在 Obsidian 中被重命名/移动时插件会自动跟随更新。目录不存在时，首次写入会自动创建。",
   "main.setting.dataFileLanguage.name": "数据文件语言",
   "main.setting.dataFileLanguage.opt.en": "英文（Ledger.md / Config.md）",
   "main.setting.dataFileLanguage.opt.zh": "中文（台账.md / 配置.md）",
@@ -241,13 +241,13 @@ const zh: Record<keyof typeof en, string> = {
     "甘特/日志跳转进周记后目标行的高亮动画。读取发生在每次跳转派发时，改了立即生效。",
   "main.setting.journalMaintenance.name": "周记维护",
   "main.setting.journalMaintenance.desc":
-    "打开/跳入作用域内周记时自动维护（800ms 防抖）：清理裸标题壳 + 按台账序重排工作项。只清既往日（当日小节永不动）、静默零弹窗、无变化零写回；排序搬标题块时随笔钉原位、日标题不重排。补行（点击补标题）始终按台账序插位，不受本开关影响；显式清理命令也不受本开关约束。",
+    "打开/跳入作用域内周记时自动维护（800ms 防抖）：清理裸标题壳 + 日小节按日期排序 + 按台账序重排工作项。只清既往日（当日小节永不动）、静默零弹窗、无变化零写回；排序搬标题块时随笔钉原位、日标题按日期归位。补行（点击补标题）始终按台账序/日期插位，不受本开关影响；显式清理命令也不受本开关约束。",
   "main.setting.journalShellCleanup.name": "清理既往日裸标题壳",
   "main.setting.journalShellCleanup.desc":
     "维护时静默删除既往日名下没有任何内容行的裸标题壳（清完子项变裸的父项同轮递归整枝）；名下有内容行（含空 `- ` 行）的标题不是壳，标题下的散文行不删、留原位。误删兜底 = Obsidian 核心插件「文件恢复」（默认开启，可整文件回滚近期快照）。",
-  "main.setting.journalSortOnOpen.name": "打开时按台账序排序",
+  "main.setting.journalSortOnOpen.name": "打开时按日期与台账序排序",
   "main.setting.journalSortOnOpen.desc":
-    "维护时把各日小节的工作项块重排到台账顺序（与甘特行序同序）：已关联按台账序、未关联殿后且保持原相对顺序；块内行相对顺序不动、无标题自由行钉原位、日标题不重排。",
+    "维护时先把日小节按日期排序（周一至周日），再把各日小节的工作项块重排到台账顺序（与甘特行序同序）：已关联按台账序、未关联殿后且保持原相对顺序；块内行相对顺序不动、无标题自由行钉原位、日内容随日移动。",
   "main.setting.remindEnabled.name": "启用到期提醒",
   "main.setting.remindEnabled.desc":
     "扫台账「计划结束」+ 日志推导状态：临期/当天/逾期提醒（已完成豁免，阻塞标注）。同一条每天最多提醒一次；状态栏 ⏰ 徽标常驻显示临期计数，点击打开甘特图。",
@@ -272,10 +272,10 @@ const zh: Record<keyof typeof en, string> = {
   // = 原 "⛔阻塞，" 逐字），{leadText} 仍为 model remindLeadText 原值（不在本片翻译）
   "remind.targetLine": "「{path}」{mark}{leadText}（计划结束 {planEnd}）",
   "remind.mark.blocked": "⛔阻塞，",
-  "remind.badgeTooltip": "PrismLog 到期提醒（点击打开甘特图）：\n{lines}",
-  "remind.noticeHead": "PrismLog 到期提醒（{n} 项，每条每天至多提醒一次）：",
+  "remind.badgeTooltip": "Prism Log 到期提醒（点击打开甘特图）：\n{lines}",
+  "remind.noticeHead": "Prism Log 到期提醒（{n} 项，每条每天至多提醒一次）：",
   "remind.noticeSummary":
-    "PrismLog 到期提醒：{total} 项临期/逾期（前 {limit} 项：{titles}…），点状态栏 ⏰ 徽标查看全部",
+    "Prism Log 到期提醒：{total} 项临期/逾期（前 {limit} 项：{titles}…），点状态栏 ⏰ 徽标查看全部",
   "data.err.parentNotFound": "台账中找不到父项「{path}」",
   "data.err.whereUnder": "「{path}」下",
   "data.err.whereInLedger": "台账中",

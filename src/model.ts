@@ -26,10 +26,11 @@
  *   legacy fallback (DATA_FILE_NAMES / resolveDataFileLanguage, pure functions).
  * - Weekly note maintenance pass: on open/jump, first prune bare heading shells of past
  *   days (current day exempt, past days cleaned, exemption window centralized in SHELL_EXEMPT_DAYS; recursion prunes
- *   whole branches in one round), then reorder each day's work-item blocks by ledger order (subtrees move whole,
- *   in-block line order untouched, prose pinned in place, day headings not reordered); row insertion can take ledger
- *   order (computeInsertPosition / upsertDayEntry 5th parameter), by default a new day section is appended at the
- *   end of the file; all pure functions - no changed bytes, zero write-back.
+ *   whole branches in one round), then order day sections chronologically and reorder each day's work-item blocks
+ *   by ledger order (subtrees move whole, in-block line order untouched, prose pinned in place); row insertion can
+ *   take ledger order (computeInsertPosition / upsertDayEntry 5th parameter), and a missing day section is inserted
+ *   at its chronological position (appended at the end of the file only when no later day exists); all pure
+ *   functions - no changed bytes, zero write-back.
  * - Due-date advance reminders: scan basis = the ledger planned-end field (not inherited) + derived
  *   status; which items to remind / lead-time hits / anti-nagging are the pure functions at the end of this file;
  *   anti-nagging dates live in plugin data.json, never in md.
@@ -58,10 +59,10 @@
  *   （Ledger.md/Config.md），可切 zh（台账.md/配置.md）；既有中文数据经逐文件 legacy
  *   回落继续读写（DATA_FILE_NAMES / resolveDataFileLanguage，纯函数）。
  * - 周记维护 pass：打开/跳入周记时先清既往日裸标题壳
- *   （当日豁免、既往日清，豁免期 SHELL_EXEMPT_DAYS 集中可调；递归整枝一轮算尽）再按台账序重排
- *   各日工作项块（子树整块搬、块内行序不动、随笔钉原位、日标题不重排）；补行插位
- *   可传台账序（computeInsertPosition / upsertDayEntry 第 5 参），缺省把新日小节追加到文件末尾；
- *   全部为纯函数，无变化字节级零写回。
+ *   （当日豁免、既往日清，豁免期 SHELL_EXEMPT_DAYS 集中可调；递归整枝一轮算尽），再按日期重排日小节、
+ *   按台账序重排各日工作项块（子树整块搬、块内行序不动、随笔钉原位）；补行插位
+ *   可传台账序（computeInsertPosition / upsertDayEntry 第 5 参），缺失日小节按日期插入、
+ *   没有更晚日才追加文件末尾；全部为纯函数，无变化字节级零写回。
  * - 到期提前提醒：扫描口径 = 台账「计划结束」（不继承）+ 推导状态，
  *   哪些项该提醒/提前量命中/防骚扰判定都是本文件尾部的纯函数；防骚扰日期存插件
  *   data.json，不进 md。
@@ -616,7 +617,7 @@ export function resolveDataFileLanguage(
  * 已移走，任何依赖清单的重解析都会翻转——legacy 文件一删，路径解析立刻回到配置语言名，
  * `path === ledgerPath(app)` 式的事后比对不再命中、缓存不作废。事件匹配因此只认名字集合，
  * 与文件此刻是否存在无关。
- * dir = 作用域目录；精确相等——`PRISMLOG/sub/台账.md`、`PRISMLOG/台账.md.bak`、根目录
+ * dir = 作用域目录；精确相等——`Prism Log/sub/台账.md`、`Prism Log/台账.md.bak`、根目录
  * 同名文件都不命中。纯函数、无 I/O。
  */
 export function isDataFilePath(kind: DataFileKind, dir: string, path: string): boolean {
@@ -2687,8 +2688,9 @@ export function deriveStatus(records: WorkRecord[], asOfDay: number): DerivedSta
  * 
  * Other behavior:
  * - First line not `# ` -> prepend the week title (fallback);
- * - Day heading absent -> append the standard `## YYYYMMDD` + weekday-suffix heading at file end (no reordering of
- *   existing days);
+ * - Day heading absent -> insert the standard `## YYYYMMDD` + weekday-suffix heading before the first existing
+ *   day heading with a later date; append at file end only when no later day exists (existing sections are not
+ *   reordered or moved);
  * - Missing work items -> fill in level by level from the first missing one, inserted at the end of the owning
  *   container's section (day or nearest ancestor), skipping trailing blank lines;
  * - **path = [] (semantics)**: only ensure the day heading exists (create if missing); cursor always =
@@ -2698,8 +2700,8 @@ export function deriveStatus(records: WorkRecord[], asOfDay: number): DerivedSta
  *   missing target headings and ancestor chains are **inserted level by level in ledger order** - each level before the
  *   first same-level block that sorts later (e.g. an item with ledger order 2 lands right before one with order 5); if
  *   none sorts later, at the end of that sibling group (orphans count as maximum order, see computeInsertPosition); day
- *   heading creation always appends at file end; the path = [] semantics and the three cursor rules are the same as above
- *   (coordinates are computed on the final text: reorder first, compute the cursor last). **Default (not passed) =
+ *   heading creation follows the chronological insertion rule above; the path = [] semantics and the three cursor rules
+ *   are the same as above (coordinates are computed on the final text: reorder first, compute the cursor last). **Default (not passed) =
  *   append at the end of the container section**.
  *
  * 在周记行数组中"确保某日存在日标题与祖先链工作项标题，并按统一光标三规则给出落点"
@@ -2717,17 +2719,61 @@ export function deriveStatus(records: WorkRecord[], asOfDay: number): DerivedSta
  *
  * 其余行为：
  * - 首行非 `# ` → 前置补周标题（兜底）；
- * - 日标题不存在 → 按标准 `## YYYYMMDD（星期X）` 追加文件尾（不重排已有日）；
+ * - 日标题不存在 → 按标准 `## YYYYMMDD（星期X）` 插到第一个日期更晚的已有日标题之前；
+ *   没有更晚日才追加文件尾（不改动、不重排既有小节）；
  * - 工作项缺失 → 从缺失层起逐级补齐，插到所属容器（日或最近祖先）小节末尾（越过尾部空行）；
  * - **path = []（专用口径）**：仅确保日标题存在（缺失则新建），光标一律 = 日标题
  *   行末（规则①的退化情形），永不补内容行——"跳到今天小节"不预插行不代回车。
  * - 可选 ledgerOrder：
  *   传入（工作项全路径 pathKey 的台账文档序数组）时，缺失的目标标题与祖先链**逐级按
  *   台账序插位**——每级插到同级第一个台账序靠后的块之前（例如台账序为 2 的工作项就落在序为 5 的项之前），无更
- *   靠后者插到该同级组末尾（孤儿视作最大序，见 computeInsertPosition）；日标题创建一律追加
- *   文件尾；path = [] 语义与光标三规则同上（坐标在最终文本上计算：先重排后算光标）。
+ *   靠后者插到该同级组末尾（孤儿视作最大序，见 computeInsertPosition）；日标题创建按上面的按日期插位规则；
+ *   path = [] 语义与光标三规则同上（坐标在最终文本上计算：先重排后算光标）。
  *   **缺省（不传）= 追加到容器小节末尾**。
  */
+/**
+ * Insert a missing day heading (with its ancestor chain) at its chronological position: before the first
+ * existing day heading whose date is later; append at file end only when no later day exists. Existing
+ * sections stay byte-identical; keep one blank line on each side, reusing an existing blank before the
+ * insertion point instead of doubling it.
+ *
+ * 按日期插入缺失的日标题（连同祖先链）：插到第一个日期更晚的已有日标题之前；没有更晚日才追加文件尾。
+ * 既有小节逐字节不动；前后各留一个空行，插入点前已有空行则复用，不叠加。
+ */
+function insertDaySection(
+  out: string[],
+  monday: number,
+  day: number,
+  path: string[],
+  dialect?: Dialect,
+): { lines: string[]; cursorLine: number; cursorCh: number } {
+  const chain = [`## ${formatDayLabel(day, dialect)}`];
+  for (let k = 0; k < path.length; k++) chain.push(`${"#".repeat(k + 3)} ${path[k]}`);
+  let insertAt = -1;
+  for (let i = 0; i < out.length; i++) {
+    const m = /^##\s+(.*)$/.exec(out[i]);
+    if (!m) continue;
+    const d = resolveDayHeading(monday, m[1]);
+    if (d !== null && d > day) {
+      insertAt = i;
+      break;
+    }
+  }
+  if (insertAt < 0) {
+    while (out.length && !out[out.length - 1].trim()) out.pop();
+    const add = ["", ...chain];
+    const cursorLine = out.length + add.length - 1;
+    out.push(...add);
+    return { lines: out, cursorLine, cursorCh: chain[chain.length - 1].length };
+  }
+  const add: string[] = [];
+  if (insertAt > 0 && out[insertAt - 1].trim()) add.push("");
+  add.push(...chain, "");
+  out.splice(insertAt, 0, ...add);
+  const cursorLine = insertAt + (add[0] === "" ? 1 : 0) + chain.length - 1;
+  return { lines: out, cursorLine, cursorCh: chain[chain.length - 1].length };
+}
+
 export function upsertDayEntry(
   lines: string[],
   monday: number,
@@ -2753,31 +2799,19 @@ export function upsertDayEntry(
   }
 
   if (path.length === 0) {
-    // semantics: only ensure the day heading exists (never insert content rows). Existing -> zero line changes; missing -> append at file end.
-    // Cursor is always the end of the day heading line (the degenerate case of the three rules).
-    // 口径：只确保日标题（永不补内容行）。已有 → 零行变更；缺失 → 追加文件尾。
-    // 光标一律 = 日标题行末（三规则的退化情形）。
+    // semantics: only ensure the day heading exists (never insert content rows). Existing -> zero line changes;
+    // missing -> insert at its chronological position (or append when no later day exists); cursor = end of the day heading.
+    // 口径：只确保日标题（永不补内容行）。已有 → 零行变更；缺失 → 按日期插位（无更晚日则追加）；光标 = 日标题行末。
     if (dayLine >= 0) return { lines: out, cursorLine: dayLine, cursorCh: out[dayLine].length };
-    while (out.length && !out[out.length - 1].trim()) out.pop();
-    const heading = `## ${formatDayLabel(day, dialect)}`;
-    // Line of heading after appending ["", heading]
-    // 追加 ["", heading] 后 heading 所在行
-    const cursorLine = out.length + 1;
-    out.push("", heading);
-    return { lines: out, cursorLine, cursorCh: heading.length };
+    return insertDaySection(out, monday, day, [], dialect);
   }
 
   if (dayLine < 0) {
-    // New day heading: append at file end (existing order kept, no sorted insertion) + ancestor-chain headings (rule 1).
-    // No "- " pre-written: cursor = end of the target heading (the last newly inserted heading line).
-    // 新建日标题：追加到文件尾（保持既有顺序，不排序插入）+ 祖先链标题（规则①）。
-    // 不预写 `- `：光标 = 目标标题（最后一条新插标题）行末。
-    while (out.length && !out[out.length - 1].trim()) out.pop();
-    const add: string[] = ["", `## ${formatDayLabel(day, dialect)}`];
-    for (let k = 0; k < path.length; k++) add.push(`${"#".repeat(k + 3)} ${path[k]}`);
-    const cursorLine = out.length + add.length - 1;
-    out.push(...add);
-    return { lines: out, cursorLine, cursorCh: add[add.length - 1].length };
+    // New day heading: insert chronologically before the first later day, or append at EOF when none is later;
+    // existing sections are not moved. Cursor = end of the target heading (the last newly inserted heading line).
+    // 新建日标题：按日期插到第一个更晚日之前；没有更晚日则追加文件尾；既有小节不搬移。
+    // 光标 = 目标标题（最后一条新插标题）行末。
+    return insertDaySection(out, monday, day, path, dialect);
   }
 
   // Day section ends at the next # / ## heading or EOF
@@ -3388,6 +3422,53 @@ function sortDaySectionSpan(
 }
 
 /**
+ * Sort day sections chronologically (Monday -> Sunday), moving each day's whole body with it. Only a
+ * contiguous run of day sections is sorted: if a non-day `#`/`##` heading cuts between them, the text is
+ * left untouched (no cross-section movement). Trailing blank lines stay in their positional gaps, so the
+ * line count and separator layout are preserved. Multiple sections of the same day keep their relative
+ * order (stable). Already ordered -> original reference, changed = false.
+ *
+ * 按日期（周一 → 周日）重排日小节，整节内容随日移动。只处理连续的日小节：日小节之间出现
+ * 非日 `#`/`##` 标题时原样不动（不跨节搬移）。小节尾部空行留在原来的位置间隙里，行数与
+ * 分隔布局不变；同日多小节保持相对顺序（稳定）；已有序时返回原引用且 changed = false。
+ */
+export function sortDayHeadings(
+  lines: string[],
+  monday: number,
+): { lines: string[]; changed: boolean } {
+  const secs = scanJournalDaySections(lines, monday);
+  if (secs.length < 2) return { lines, changed: false };
+  // Contiguous day sections only: a non-day H1/H2 between them is a barrier we refuse to cross.
+  // 仅连续日小节：中间的非日 H1/H2 视为屏障，不跨节搬移。
+  for (let i = 1; i < secs.length; i++) {
+    if (secs[i - 1].dayEnd !== secs[i].dayLine) return { lines, changed: false };
+  }
+  const bodies: string[][] = [];
+  const gaps: string[][] = [];
+  let tail: string[] = [];
+  for (let i = 0; i < secs.length; i++) {
+    const block = lines.slice(secs[i].dayLine, secs[i].dayEnd);
+    let end = block.length;
+    while (end > 1 && !block[end - 1].trim()) end--;
+    bodies.push(block.slice(0, end));
+    const blanks = block.slice(end);
+    if (i < secs.length - 1) gaps.push(blanks);
+    else tail = blanks;
+  }
+  const order = bodies
+    .map((_, i) => i)
+    .sort((a, b) => secs[a].day - secs[b].day || a - b);
+  if (order.every((v, i) => v === i)) return { lines, changed: false };
+  const out = lines.slice(0, secs[0].dayLine);
+  for (let i = 0; i < order.length; i++) {
+    out.push(...bodies[order[i]]);
+    if (i < order.length - 1) out.push(...(gaps[i] ?? []));
+  }
+  out.push(...tail, ...lines.slice(secs[secs.length - 1].dayEnd));
+  return { lines: out, changed: true };
+}
+
+/**
  * Sort the target day's section: within the target day, work-item blocks are reordered by
  * ledger order (ledgerOrder = the ledger document-order array of full-path pathKeys) - ordinal = the full path's
  * position in ledgerOrder; unknown paths (orphans) sort after linked siblings and keep their relative order (stable
@@ -3565,10 +3646,11 @@ export interface MaintenancePassResult {
  * Weekly note maintenance pass (runs automatically on open/jump; shell cleanup first ->
  * sorting second):
  * - Shell cleanup: findBareShells (past days only, today exempt) -> applyShellCleanup;
- * - Sorting: all day sections fully re-sorted by ledger order as a fallback (hand-typed items and historical
- *   disorder - sorting has no deletion semantics and is not bound by cleanup exemptions); sorting **length-identically
- *   swaps** rows only within a section span, line counts unchanged, sections' line numbers never drift, so
- *   per-section application is safe;
+ * - Sorting: first order day sections chronologically (contiguous day sections only), then re-sort all day
+ *   sections' work-item blocks by ledger order as a fallback (hand-typed items and historical disorder - sorting
+ *   has no deletion semantics and is not bound by cleanup exemptions); sorting **length-identically swaps** rows
+ *   only within a section span, line counts unchanged, sections' line numbers never drift, so per-section
+ *   application is safe;
  * - **Idempotent**: re-running on its own output yields changed = false and byte-identical text (no shells left to
  *   clean, order already correct); three consecutive calls converge;
  * - Zero write-back on no change: when changed = false, text is byte-identical to the input. Pure function: never
@@ -3576,9 +3658,9 @@ export interface MaintenancePassResult {
  *
  * 周记维护 pass（打开/跳入周记时自动跑；先清壳 → 后排序）：
  * - 清壳：findBareShells（只清既往日，仅当日豁免）→ applyShellCleanup；
- * - 排序：全部日小节按台账序全量兜底（手打项与历史乱序——排序无删除语义，不受清壳
- *   豁免约束）；排序只在小节 span 内**等长置换**行，行数不变，各小节行号互不漂移，
- *   逐段应用安全；
+ * - 排序：先按日期重排日小节（仅连续日小节），再全部日小节按台账序全量兜底（手打项与历史乱序——
+ *   排序无删除语义，不受清壳豁免约束）；排序只在小节 span 内**等长置换**行，行数不变，各小节
+ *   行号互不漂移，逐段应用安全；
  * - **幂等**：对自身输出再跑 changed = false 且字节恒等（清壳无壳可删、排序已有序），
  *   三连调用定点；
  * - 无变化零写回：changed = false 时 text 与输入逐字节恒等。纯函数：不改动入参。
@@ -3593,8 +3675,15 @@ export function maintenancePass(
   const shells = findBareShells(lines0, monday, today);
   const cleaned = shells.ranges.length > 0;
   let lines = cleaned ? applyShellCleanup(lines0, shells.ranges).lines : lines0;
-  const { ord, sentinel } = buildLedgerOrdinals(ledgerOrder);
   let sorted = false;
+  // Day sections first: chronological order before per-day work-item sorting.
+  // 先排日小节：按日期归位，再排每个日小节内的工作项。
+  const dayOrder = sortDayHeadings(lines, monday);
+  if (dayOrder.changed) {
+    lines = dayOrder.lines;
+    sorted = true;
+  }
+  const { ord, sentinel } = buildLedgerOrdinals(ledgerOrder);
   for (const sec of scanJournalDaySections(lines, monday)) {
     const span = sortDaySectionSpan(lines, sec, ord, sentinel);
     if (!span) continue;
@@ -5031,9 +5120,9 @@ export function normalizeScopeDir(raw: string): string {
 }
 
 /**
- * Whether path is inside the scope (= the directory itself or a descendant). Prefix comparison uses a "/" boundary: PRISMLOG2 does not falsely match PRISMLOG
+ * Whether path is inside the scope (= the directory itself or a descendant). Prefix comparison uses a "/" boundary: Prism Log2 does not falsely match Prism Log
  *
- * path 是否落在作用域内（= 目录本身或其后代）。前缀比对带 `/` 边界：`PRISMLOG2` 不误命中 `PRISMLOG`
+ * path 是否落在作用域内（= 目录本身或其后代）。前缀比对带 `/` 边界：`Prism Log2` 不误命中 `Prism Log`
  */
 export function isPathInScope(path: string, scope: string): boolean {
   return path === scope || path.startsWith(scope + "/");

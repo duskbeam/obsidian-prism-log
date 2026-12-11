@@ -56,20 +56,20 @@ const DONE = MARKER_WORD_ALIASES.done;
 // 先读台账、再读周记，顺序与插件的读取路径一致：台账提供路径键，用来标记周记里的工作项是否已关联；
 // 每份周记以自身文件名对应的周一为起点解析。
 function loadWorld() {
-  const items = parseLedger("PRISMLOG/Ledger.md", read("Ledger.md"));
+  const items = parseLedger("Prism Log/Ledger.md", read("Ledger.md"));
   const keys = new Set(items.map((i) => pathKey(i.parentPath.concat(i.title))));
   const days = [];
   for (const name of ["20261102-20261108.md", "20261109-20261115.md", "20261116-20261122.md", "20261228-20270103.md"]) {
     const stem = name.replace(/\.md$/, "");
     const range = parseWeekFileName(stem)!;
-    days.push(...parseJournalWeek(`PRISMLOG/${name}`, stem, range[0], read(name), keys));
+    days.push(...parseJournalWeek(`Prism Log/${name}`, stem, range[0], read(name), keys));
   }
   return { items, days };
 }
 
 test("sample ledger: table hierarchy and inheritance incl. the level-2 child Workstream G", () => {
   const raw = read("Ledger.md");
-  const items = parseLedger("PRISMLOG/Ledger.md", raw);
+  const items = parseLedger("Prism Log/Ledger.md", raw);
   // 11 work items in document order: six top-level rows and five nested rows, three levels deep
   // 文档顺序共 11 个工作项：六个一级行与五个嵌套行，最深三级
   assert.equal(items.length, 11);
@@ -104,7 +104,7 @@ test("sample W46 weekly note: parsing incl. the November 13 section", () => {
   const { items } = loadWorld();
   const keys = new Set(items.map((i) => pathKey(i.parentPath.concat(i.title))));
   const w46 = parseJournalWeek(
-    "PRISMLOG/20261109-20261115.md",
+    "Prism Log/20261109-20261115.md",
     "20261109-20261115",
     MON46,
     read("20261109-20261115.md"),

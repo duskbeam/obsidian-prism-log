@@ -60,10 +60,10 @@ test("default locale en returns English; setLocale('zh') returns Chinese; unknow
     // A fresh process defaults to en (before main.ts calls setLocale)
     // 新进程默认 en（main.ts 调用 setLocale 之前）
     assert.equal(getLocale(), "en");
-    assert.equal(t("app.openSettings"), "Open PrismLog settings");
+    assert.equal(t("app.openSettings"), "Open Prism Log settings");
     assert.equal(t("filter.all"), "All");
     setLocale("zh");
-    assert.equal(t("app.openSettings"), "打开 PrismLog 设置");
+    assert.equal(t("app.openSettings"), "打开 Prism Log 设置");
     assert.equal(t("filter.all"), "全部");
     setLocale("en");
     // The fullwidth ＋ is preserved
@@ -212,8 +212,8 @@ test("non-empty in en/zh with only a {name} placeholder; modelErrorText renders 
     assert.ok(!enText.includes("{name}"), "en 文案占位符应已替换");
     // Real shape with both candidate names present (data.ts found = paths joined by " / "): extraction handles a segment containing "/" as a whole
     // 两候选名并存的真实形态（data.ts found = 路径以 " / " 连接）：提取段内含 "/" 也能整段取出
-    const both = new ModelError("dataFileIndexLag", `数据文件「PRISMLOG/Ledger.md / PRISMLOG/台账.md」已在磁盘上但 vault 文件清单 1 秒内未收录，已中止新建以防另建第二份，请稍后重试`);
-    assert.ok(modelErrorText(both).includes("PRISMLOG/Ledger.md / PRISMLOG/台账.md"), "两候选名整段作为 name");
+    const both = new ModelError("dataFileIndexLag", `数据文件「Prism Log/Ledger.md / Prism Log/台账.md」已在磁盘上但 vault 文件清单 1 秒内未收录，已中止新建以防另建第二份，请稍后重试`);
+    assert.ok(modelErrorText(both).includes("Prism Log/Ledger.md / Prism Log/台账.md"), "两候选名整段作为 name");
   } finally {
     setLocale(original);
   }

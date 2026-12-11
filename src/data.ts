@@ -31,6 +31,7 @@ import {
   resolveDataFileLanguage,
   ROLE_TABLE_LABELS_EN,
   scanJournalDaySections,
+  sortDayHeadings,
   sortDaySection,
   todayString,
   upsertDayEntry,
@@ -216,7 +217,7 @@ export function weekFilePath(monday: number): string {
  * 因此用 adapter.exists 查磁盘，并对并发创建的竞态兜底。
  * ——新代码里凡是"查存在→创建"都必须带同样的兜底。
  */
-export async function ensurePrismlogDir(app: App): Promise<void> {
+export async function ensurePrismLogDir(app: App): Promise<void> {
   try {
     if (!(await app.vault.adapter.exists(currentScopeDir))) {
       await app.vault.createFolder(currentScopeDir);
@@ -253,7 +254,7 @@ export function listWeekNotes(
  * 确保周记文件存在（不存在则创建，含标准首行），返回文件
  */
 export async function ensureWeekFile(app: App, monday: number): Promise<TFile> {
-  await ensurePrismlogDir(app);
+  await ensurePrismLogDir(app);
   const path = weekFilePath(monday);
   const existing = app.vault.getAbstractFileByPath(path);
   if (existing instanceof TFile) return existing;
@@ -336,7 +337,7 @@ async function existingDataFileBeforeCreate(app: App, kind: DataFileKind): Promi
  * 确保台账文件存在（不存在则创建，含说明首行）；文件名经 ledgerPath(app) 解析——
  * Ledger.md / 台账.md，legacy 回落，既有 台账.md 原样读写不另建 */
 export async function ensureLedgerFile(app: App): Promise<TFile> {
-  await ensurePrismlogDir(app);
+  await ensurePrismLogDir(app);
   const path = ledgerPath(app);
   const existing = app.vault.getAbstractFileByPath(path);
   if (existing instanceof TFile) return existing;
@@ -374,7 +375,7 @@ export async function ensureLedgerFile(app: App): Promise<TFile> {
       ? [
           "# Ledger",
           "",
-          "Work items are maintained by PrismLog: one row in the table below = one work item, and each column is a field. Hierarchy is encoded by the Outline Number column: dotted numbers (1, 1.1, 1.2.3), maintained automatically by the plugin; sibling order follows the row order. Project / Roles / Type inherit along the parent chain; child items can override them. Plan Start / Plan End (YYYY-MM-DD) do not inherit. Status is derived automatically from the journal logs (there is no status column). An empty cell = not declared; invalid values are treated as missing and preserved as-is. Unknown-key rows, bad values and free-form text that do not fit the table go into the reserved area below the table — the plugin skips them when parsing and preserves them verbatim when writing back.",
+          "Work items are maintained by Prism Log: one row in the table below = one work item, and each column is a field. Hierarchy is encoded by the Outline Number column: dotted numbers (1, 1.1, 1.2.3), maintained automatically by the plugin; sibling order follows the row order. Project / Roles / Type inherit along the parent chain; child items can override them. Plan Start / Plan End (YYYY-MM-DD) do not inherit. Status is derived automatically from the journal logs (there is no status column). An empty cell = not declared; invalid values are treated as missing and preserved as-is. Unknown-key rows, bad values and free-form text that do not fit the table go into the reserved area below the table — the plugin skips them when parsing and preserves them verbatim when writing back.",
           "",
           `| ${cols.join(" | ")} |`,
           `|${cols.map(() => "---").join("|")}|`,
@@ -382,7 +383,7 @@ export async function ensureLedgerFile(app: App): Promise<TFile> {
       : [
           "# 台账",
           "",
-          "工作项由 PrismLog 维护：下表一行 = 一个工作项，列即字段。层级由「层级编号」列表达：点号编号（1、1.1、1.2.3），由插件自动维护；同级顺序随表格行序。项目/角色/类型沿父链继承、子项可覆写；计划开始/计划结束（YYYY-MM-DD）不继承；状态由周记日志自动推导（无状态列）。空单元格 = 未声明；非法值视同缺失、原样保留。表格放不下的未知键行、坏值与自由文字写在表格后的保留区，插件解析时跳过、写回时原样保留。",
+          "工作项由 Prism Log 维护：下表一行 = 一个工作项，列即字段。层级由「层级编号」列表达：点号编号（1、1.1、1.2.3），由插件自动维护；同级顺序随表格行序。项目/角色/类型沿父链继承、子项可覆写；计划开始/计划结束（YYYY-MM-DD）不继承；状态由周记日志自动推导（无状态列）。空单元格 = 未声明；非法值视同缺失、原样保留。表格放不下的未知键行、坏值与自由文字写在表格后的保留区，插件解析时跳过、写回时原样保留。",
           "",
           "| 层级编号 | 工作项 | 项目 | 角色 | 类型 | 计划开始 | 计划结束 |",
           "|---|---|---|---|---|---|---|",
@@ -410,7 +411,7 @@ export async function ensureLedgerFile(app: App): Promise<TFile> {
  * create → "already exists" 时重取。
  */
 export async function ensureConfigFile(app: App): Promise<TFile> {
-  await ensurePrismlogDir(app);
+  await ensurePrismLogDir(app);
   const path = configPath(app);
   const existing = app.vault.getAbstractFileByPath(path);
   if (existing instanceof TFile) return existing;
@@ -810,15 +811,15 @@ function countShellHeadings(lines: string[], ranges: ShellRemovalRange[]): numbe
 /**
  * Maintenance pass computation kernel: executes per the switch combination - shell cleanup on = findBareShells
  * (past days only, today = local today) + drop row-insertion grace ranges + applyShellCleanup (recursive pruning
- * deletes in one round); sort on = rescan once after cleanup (line numbers as of post-cleanup) and call
- * sortDaySection per deduplicated day (multiple sections of one day: only the first is touched - the same convention
- * as row-insertion positioning; day headings are not reordered, prose stays pinned, orphans-last is stable). Pure line
- * transformation: with no change, lines is the same reference as the input (byte-identical).
+ * deletes in one round); sort on = first order day sections chronologically (contiguous day sections only), then
+ * rescan and call sortDaySection per deduplicated day (multiple sections of one day: only the first is touched - the
+ * same convention as row-insertion positioning; day content stays with its day, prose stays pinned, orphans-last is
+ * stable). Pure line transformation: with no change, lines is the same reference as the input (byte-identical).
  *
  * 维护 pass 计算内核：按开关组合执行——清壳开 = findBareShells（只清既往日，
  * today = 本地今天）+ 剔除补行宽限区间 + applyShellCleanup（递归整枝一次删）；排序开 =
- * 清壳后再扫一次（行号以清壳后为准），对每个去重日调 sortDaySection（同日多小节只动
- * 第一个——与补行定位同口径；日标题不重排、随笔钉原位、孤儿殿后稳定）。纯行变换，
+ * 先按日期重排日小节（仅连续日小节），再扫一次（行号以清壳后为准），对每个去重日调 sortDaySection
+ * （同日多小节只动第一个——与补行定位同口径；日内容随日移动、随笔钉原位、孤儿殿后稳定）。纯行变换，
  * 无变化时 lines 与输入同引用（字节级不动）。
  */
 function computeMaintenance(
@@ -843,6 +844,13 @@ function computeMaintenance(
     }
   }
   if (sortOn) {
+    // Day sections first: chronological order before the per-day ledger-order sort.
+    // 先排日小节：按日期归位，再按台账序排每个日小节内的工作项。
+    const dayOrder = sortDayHeadings(out, monday);
+    if (dayOrder.changed) {
+      out = dayOrder.lines;
+      sorted = true;
+    }
     const seen = new Set<number>();
     for (const sec of scanJournalDaySections(out, monday)) {
       // Deduplicated day (with multiple sections of one day, sortDaySection touches only the first)
@@ -1676,7 +1684,7 @@ export async function refreshFileEditors(app: App, path: string): Promise<void> 
  * 文件，在最终文本上按锚点重定位目标行（relocateJumpLine），杜绝"先算行号后重排"竞态；
  * 维护无变化 / 非作用域内周记 / 总开关关闭 → 行列号原样直通（零开销）。
  */
-export async function openAtLine(app: App, path: string, line: number, ch = 0): Promise<void> {
+export async function openAtLine(app: App, path: string, line: number, ch = 0, focus = false): Promise<void> {
   const file = app.vault.getAbstractFileByPath(path);
   if (!(file instanceof TFile)) return;
   let targetLine = line;
@@ -1723,5 +1731,8 @@ export async function openAtLine(app: App, path: string, line: number, ch = 0): 
     }
     view.editor.setCursor({ line: targetLine, ch: targetCh });
     view.editor.scrollIntoView({ from: { line: targetLine, ch: targetCh }, to: { line: targetLine, ch: targetCh } }, true);
+    // Gantt date-cell jumps only: hand focus to the target editor so the cursor is visible and typing works immediately
+    // 仅甘特日期格跳转：把焦点交给目标编辑器，光标可见、可直接输入
+    if (focus) view.editor.focus();
   }
 }

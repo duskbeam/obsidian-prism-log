@@ -786,14 +786,14 @@ test("resolveDataFileLanguage exhaustive truth table (kind x configured language
 test("isDataFilePath matches both en/zh candidate paths, sourced item-by-item from DATA_FILE_NAMES", () => {
   for (const kind of ["ledger", "config"] as const) {
     for (const lang of ["en", "zh"] as const) {
-      const path = `PRISMLOG/${DATA_FILE_NAMES[kind][lang]}`;
-      assert.equal(isDataFilePath(kind, "PRISMLOG", path), true, `${kind}/${lang}`);
+      const path = `Prism Log/${DATA_FILE_NAMES[kind][lang]}`;
+      assert.equal(isDataFilePath(kind, "Prism Log", path), true, `${kind}/${lang}`);
     }
   }
-  assert.equal(isDataFilePath("ledger", "PRISMLOG", "PRISMLOG/Ledger.md"), true);
-  assert.equal(isDataFilePath("ledger", "PRISMLOG", "PRISMLOG/台账.md"), true);
-  assert.equal(isDataFilePath("config", "PRISMLOG", "PRISMLOG/Config.md"), true);
-  assert.equal(isDataFilePath("config", "PRISMLOG", "PRISMLOG/配置.md"), true);
+  assert.equal(isDataFilePath("ledger", "Prism Log", "Prism Log/Ledger.md"), true);
+  assert.equal(isDataFilePath("ledger", "Prism Log", "Prism Log/台账.md"), true);
+  assert.equal(isDataFilePath("config", "Prism Log", "Prism Log/Config.md"), true);
+  assert.equal(isDataFilePath("config", "Prism Log", "Prism Log/配置.md"), true);
   // Names only: no exists parameter (the asserted arity guarantees the contract contains no existence query)
   // 只比名字：不接收 exists（断言参数个数 = 契约里没有任何存在性查询）
   assert.equal(isDataFilePath.length, 3);
@@ -802,11 +802,11 @@ test("isDataFilePath matches both en/zh candidate paths, sourced item-by-item fr
 // Negative matching: the other kind's en/zh file names must never hit (pure name-set logic).
 // 反向匹配：另一 kind 的 en/zh 文件名一律不命中（纯名字集合逻辑）。
 test("isDataFilePath rejects the other kind's file names (ledger ≠ config, each independent)", () => {
-  for (const p of ["PRISMLOG/Config.md", "PRISMLOG/配置.md"]) {
-    assert.equal(isDataFilePath("ledger", "PRISMLOG", p), false, p);
+  for (const p of ["Prism Log/Config.md", "Prism Log/配置.md"]) {
+    assert.equal(isDataFilePath("ledger", "Prism Log", p), false, p);
   }
-  for (const p of ["PRISMLOG/Ledger.md", "PRISMLOG/台账.md"]) {
-    assert.equal(isDataFilePath("config", "PRISMLOG", p), false, p);
+  for (const p of ["Prism Log/Ledger.md", "Prism Log/台账.md"]) {
+    assert.equal(isDataFilePath("config", "Prism Log", p), false, p);
   }
 });
 
@@ -815,20 +815,20 @@ test("isDataFilePath rejects the other kind's file names (ledger ≠ config, eac
 test("isDataFilePath rejects same-name files outside the scope plus subdirs, near-miss names and case variants", () => {
   // Out of scope: other directories, the root, sibling directories sharing the prefix
   // 作用域外：别的目录、根目录、前缀相同的兄弟目录
-  for (const p of ["OTHER/台账.md", "OTHER/Ledger.md", "台账.md", "Ledger.md", "PRISMLOG2/台账.md", "PRISMLOGX/Ledger.md", "notes/PRISMLOG/台账.md"]) {
-    assert.equal(isDataFilePath("ledger", "PRISMLOG", p), false, p);
+  for (const p of ["OTHER/台账.md", "OTHER/Ledger.md", "台账.md", "Ledger.md", "Prism Log2/台账.md", "Prism LogX/Ledger.md", "notes/Prism Log/台账.md"]) {
+    assert.equal(isDataFilePath("ledger", "Prism Log", p), false, p);
   }
   // Near-miss names: subdirectory, backup suffix, no suffix, double suffix, trailing space, case / full-half-width variants
   // 近似名：子目录、备份后缀、无后缀、双后缀、尾随空格、大小写/全半角变体
   for (const p of [
-    "PRISMLOG/sub/台账.md", "PRISMLOG/sub/Ledger.md", "PRISMLOG/台账.md.bak", "PRISMLOG/Ledger.md.bak",
-    "PRISMLOG/台账", "PRISMLOG/Ledger", "PRISMLOG/台账.md.md", "PRISMLOG/Ledger.md ",
-    "PRISMLOG/ledger.md", "PRISMLOG/LEDGER.md", "PRISMLOG/台帳.md", "",
+    "Prism Log/sub/台账.md", "Prism Log/sub/Ledger.md", "Prism Log/台账.md.bak", "Prism Log/Ledger.md.bak",
+    "Prism Log/台账", "Prism Log/Ledger", "Prism Log/台账.md.md", "Prism Log/Ledger.md ",
+    "Prism Log/ledger.md", "Prism Log/LEDGER.md", "Prism Log/台帳.md", "",
   ]) {
-    assert.equal(isDataFilePath("ledger", "PRISMLOG", p), false, p);
+    assert.equal(isDataFilePath("ledger", "Prism Log", p), false, p);
   }
-  for (const p of ["PRISMLOG/sub/Config.md", "PRISMLOG/配置.md.bak", "PRISMLOG/config.md", ""]) {
-    assert.equal(isDataFilePath("config", "PRISMLOG", p), false, p);
+  for (const p of ["Prism Log/sub/Config.md", "Prism Log/配置.md.bak", "Prism Log/config.md", ""]) {
+    assert.equal(isDataFilePath("config", "Prism Log", p), false, p);
   }
 });
 
@@ -839,13 +839,13 @@ test("isDataFilePath follows the dir argument: after a scope change only the new
   assert.equal(isDataFilePath("ledger", "WORK", "WORK/Ledger.md"), true);
   // The previous scope directory is no longer matched
   // 切换前的作用域目录不再命中
-  assert.equal(isDataFilePath("ledger", "WORK", "PRISMLOG/台账.md"), false);
+  assert.equal(isDataFilePath("ledger", "WORK", "Prism Log/台账.md"), false);
   assert.equal(isDataFilePath("config", "WORK", "WORK/Config.md"), true);
-  assert.equal(isDataFilePath("config", "WORK", "PRISMLOG/配置.md"), false);
+  assert.equal(isDataFilePath("config", "WORK", "Prism Log/配置.md"), false);
   // Multi-level scopes (configurable scope) agree with the default-directory rule
   // 多级作用域（作用域可配）与默认目录规则一致
-  assert.equal(isDataFilePath("ledger", "notes/PRISMLOG", "notes/PRISMLOG/台账.md"), true);
-  assert.equal(isDataFilePath("ledger", "notes/PRISMLOG", "PRISMLOG/台账.md"), false);
+  assert.equal(isDataFilePath("ledger", "notes/Prism Log", "notes/Prism Log/台账.md"), true);
+  assert.equal(isDataFilePath("ledger", "notes/Prism Log", "Prism Log/台账.md"), false);
 });
 
 // Cross-function consistency: every path resolveDataFileLanguage produces must be accepted by isDataFilePath, regardless of file existence.
@@ -854,13 +854,13 @@ test("isDataFilePath agrees with resolveDataFileLanguage: the resolved path alwa
   // Legacy fallback scenario: resolution yields the zh name → name check hits (still hits after the file is deleted — no index lookup)
   // legacy 回落场景：解析给出 zh 名 → 名字比对命中（文件随后被删也照样命中——不查清单）
   const legacy = resolveDataFileLanguage("ledger", "en", (n) => n === "台账.md");
-  assert.equal(isDataFilePath("ledger", "PRISMLOG", `PRISMLOG/${DATA_FILE_NAMES.ledger[legacy]}`), true);
+  assert.equal(isDataFilePath("ledger", "Prism Log", `Prism Log/${DATA_FILE_NAMES.ledger[legacy]}`), true);
   // The same name still hits when "the index no longer lists the file": isDataFilePath has no exists parameter, its result is index-independent
   // 同一名字在"清单已无此文件"时仍命中：isDataFilePath 没有 exists 入参，结果与清单无关
-  assert.equal(isDataFilePath("ledger", "PRISMLOG", "PRISMLOG/台账.md"), true);
+  assert.equal(isDataFilePath("ledger", "Prism Log", "Prism Log/台账.md"), true);
   // Brand-new vault: both missing → configured language's name → hits the same way (the create event after creation can refresh the cache on this basis)
   // 全新库：都缺 → 配置语言名 → 同样命中（新建后的 create 事件可据此刷新缓存）
   const fresh = resolveDataFileLanguage("ledger", "en", () => false);
   assert.equal(fresh, "en");
-  assert.equal(isDataFilePath("ledger", "PRISMLOG", "PRISMLOG/Ledger.md"), true);
+  assert.equal(isDataFilePath("ledger", "Prism Log", "Prism Log/Ledger.md"), true);
 });

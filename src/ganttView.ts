@@ -22,7 +22,19 @@ import { uiScaleRatio } from "./uiScale";
 
 export const VIEW_TYPE_GANTT = "prismlog-gantt-view";
 
-const LABEL_WIDTH = 220;
+const DEFAULT_LABEL_WIDTH = 220;
+const MIN_LABEL_WIDTH = 140;
+const MAX_LABEL_WIDTH = 480;
+
+/**
+ * Clamp a persisted work-item column width; hand-edited data.json values fall back to the default.
+ *
+ * 夹紧持久化的工作项列宽；手改 data.json 的非法值回落默认。
+ */
+function clampLabelWidth(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return DEFAULT_LABEL_WIDTH;
+  return Math.min(MAX_LABEL_WIDTH, Math.max(MIN_LABEL_WIDTH, Math.round(value)));
+}
 
 /**
  * Scheme display words (registry keying): the GANTT_SCHEMES registry stores only the id and functional
@@ -413,6 +425,12 @@ export class GanttView extends ItemView {
     // Font size: root font size = md body × settings scale (styles.css reads --pl-scale)
     // 字号：根字号 = md 正文 × 设置缩放（styles.css 读 --pl-scale）
     content.style.setProperty("--pl-scale", uiScaleRatio(this.plugin.settings.uiScale));
+    // Work-item column width: persisted setting, draggable from the header edge
+    // 工作项列宽：持久化设置，可从表头右缘拖动
+    content.style.setProperty(
+      "--pl-label-width",
+      `${clampLabelWidth(this.plugin.settings.ganttLabelWidth)}px`,
+    );
 
     // ---- Toolbar ----
     // ---- 工具栏 ----
@@ -545,11 +563,50 @@ export class GanttView extends ItemView {
     const widthPct = (s: number, e: number) => ((e - s + 1) / totalDays) * 100;
 
     const scroll = content.createDiv("pl-scroll");
+    // Sticky header: both header rows live in one sticky wrapper so vertical scrolling never moves them
+    // 吸顶表头：两行表头放在同一个 sticky 容器里，纵向滚动时不动
+    const head = scroll.createDiv("pl-head");
 
     // ---- Month header ----
     // ---- 月份表头 ----
-    const headerRow = scroll.createDiv("pl-row pl-header");
-    headerRow.createDiv("pl-label").setText(t("gantt.header.workItems"));
+    const headerRow = head.createDiv("pl-row pl-header");
+    const headerLabel = headerRow.createDiv("pl-label");
+    headerLabel.setText(t("gantt.header.workItems"));
+    // Column resize handle: drag the header's right edge; width clamps and persists in settings
+    // 列宽拖动手柄：拖动表头右缘；宽度夹紧并持久化到设置
+    const resizeHandle = headerLabel.createSpan({ cls: "pl-label-resize" });
+    resizeHandle.title = t("gantt.header.resizeHint");
+    resizeHandle.addEventListener("pointerdown", (ev: PointerEvent) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const startX = ev.clientX;
+      const startWidth = clampLabelWidth(this.plugin.settings.ganttLabelWidth);
+      let latest = startWidth;
+      const onMove = (move: PointerEvent) => {
+        latest = clampLabelWidth(startWidth + move.clientX - startX);
+        content.style.setProperty("--pl-label-width", `${latest}px`);
+      };
+      const finish = () => {
+        resizeHandle.removeEventListener("pointermove", onMove);
+        resizeHandle.removeEventListener("pointerup", finish);
+        resizeHandle.removeEventListener("pointercancel", finish);
+        this.plugin.settings.ganttLabelWidth = latest;
+        void this.plugin.saveSettings();
+      };
+      resizeHandle.setPointerCapture(ev.pointerId);
+      resizeHandle.addEventListener("pointermove", onMove);
+      resizeHandle.addEventListener("pointerup", finish);
+      resizeHandle.addEventListener("pointercancel", finish);
+    });
+    // Double-click resets to the default width
+    // 双击恢复默认列宽
+    resizeHandle.addEventListener("dblclick", (ev: MouseEvent) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.plugin.settings.ganttLabelWidth = DEFAULT_LABEL_WIDTH;
+      content.style.setProperty("--pl-label-width", `${DEFAULT_LABEL_WIDTH}px`);
+      void this.plugin.saveSettings();
+    });
     const headTrack = headerRow.createDiv("pl-track");
     headTrack.style.width = `${trackWidth}px`;
     let cur = this.viewStart;
@@ -558,14 +615,18 @@ export class GanttView extends ItemView {
       let end = cur;
       while (end + 1 <= this.viewEnd && dayToString(end + 1).slice(0, 7) === month) end++;
       const seg = headTrack.createDiv("pl-month");
-      seg.style.width = `${(end - cur + 1) * this.dayWidth}px`;
-      seg.setText(month);
+      const segWidth = (end - cur + 1) * this.dayWidth;
+      seg.style.width = `${segWidth}px`;
+      // Narrow slices (the view starts/ends mid-month) show only the month number; full YYYY-MM stays in the tooltip.
+      // 窄月份段（视图从月中开始/结束）只显示月份数字；完整 YYYY-MM 留在悬停提示里。
+      seg.setText(segWidth >= 56 ? month : segWidth >= 18 ? month.slice(5) : "");
+      seg.title = month;
       cur = end + 1;
     }
 
     // ---- Day header ----
     // ---- 日表头 ----
-    const daysRow = scroll.createDiv("pl-row pl-days");
+    const daysRow = head.createDiv("pl-row pl-days");
     daysRow.createDiv("pl-label");
     const dayTrack = daysRow.createDiv("pl-track");
     dayTrack.style.width = `${trackWidth}px`;
@@ -720,7 +781,7 @@ export class GanttView extends ItemView {
         it.project === UNCATEGORIZED_WORD ? t("filter.uncategorized") : it.project;
       const typePart = it.type ? " · " + typeLabel(it.type) : "";
       const rolesPart = it.roles.length ? " · " + it.roles.join("/") : "";
-      title.title =
+      label.title =
         `${projectLabel}${typePart}${rolesPart}` +
         ` · ${statusLabel(it.status)}${planInfo}` +
         (it.weeks.length ? t("gantt.title.recordedIn", { weeks: listJoin(it.weeks) }) : "") +
@@ -932,7 +993,7 @@ export class GanttView extends ItemView {
     const monday = weekStartDay(day);
     try {
       const ref = await ensureDayEntry(this.app, monday, day, row.path);
-      await openAtLine(this.app, ref.path, ref.line, ref.ch);
+      await openAtLine(this.app, ref.path, ref.line, ref.ch, true);
       // Landing flash: once the jump completes, the target line's background flashes once (1s fade-out) to lock the landing spot at a glance (zero document writes)
       // 落点闪烁：跳转完成后目标行背景闪一下（1 秒淡出），一眼锁定落点（零文档写入）
       flashLine(this.app, ref.path, ref.line);
@@ -945,6 +1006,7 @@ export class GanttView extends ItemView {
     const scrollEl = this.contentEl.querySelector<HTMLElement>(".pl-scroll");
     if (!scrollEl) return;
     const offset = (parseDay(todayString()) - this.viewStart) * this.dayWidth;
-    scrollEl.scrollLeft = Math.max(0, LABEL_WIDTH + offset - scrollEl.clientWidth / 2);
+    const labelWidth = clampLabelWidth(this.plugin.settings.ganttLabelWidth);
+    scrollEl.scrollLeft = Math.max(0, labelWidth + offset - scrollEl.clientWidth / 2);
   }
 }

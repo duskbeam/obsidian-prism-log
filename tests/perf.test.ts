@@ -86,7 +86,7 @@ test("perf: 510 items x 20 weekly notes complete the full pipeline in under 3s",
   const journals = buildBigJournal();
 
   const t0 = performance.now();
-  const items = parseLedger("PRISMLOG/台账.md", ledgerBody);
+  const items = parseLedger("Prism Log/台账.md", ledgerBody);
   const t1 = performance.now();
   assert.equal(items.length, 510);
 
@@ -99,7 +99,7 @@ test("perf: 510 items x 20 weekly notes complete the full pipeline in under 3s",
   const t3 = performance.now();
   journals.forEach((b, w) => {
     const mon = MON + w * 7;
-    days.push(...parseJournalWeek(`PRISMLOG/w${w}.md`, `w${w}`, mon, b, keys));
+    days.push(...parseJournalWeek(`Prism Log/w${w}.md`, `w${w}`, mon, b, keys));
   });
   const t4 = performance.now();
   assert.equal(days.length, 100);

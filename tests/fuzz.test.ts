@@ -244,7 +244,7 @@ function runIteration(seed: number): void {
   const gen = genLedger(rng);
   const ledgerLines = gen.lines;
   const ledgerRowLines = gen.rowLines;
-  const items: LedgerItem[] = parseLedger("PRISMLOG/台账.md", ledgerLines.join("\n"));
+  const items: LedgerItem[] = parseLedger("Prism Log/台账.md", ledgerLines.join("\n"));
   const journalLines = genJournal(rng, mon);
   const body = journalLines.join("\n");
   const keys = new Set(items.map((i) => pathKey(i.parentPath.concat(i.title))));
@@ -356,7 +356,7 @@ function runIteration(seed: number): void {
       if (i === target.line) continue;
       assert.equal(updated.lines[i], ledgerLines[i], `seed=${seed} 改名波及第 ${i} 行`);
     }
-    const reparsed = parseLedger("PRISMLOG/台账.md", updated.lines.join("\n"));
+    const reparsed = parseLedger("Prism Log/台账.md", updated.lines.join("\n"));
     // item-set multiset conservation: group by "final full path" (descendants' parent-chain prefixes
     // follow the rename; unrelated items as-is), compare groups by sorted (level|fields) — duplicate
     // same-name items are included in the group comparison, not dependent on find-first order
@@ -687,7 +687,7 @@ function runConfigIteration(seed: number): void {
 
   // ledger batch-governance conservation: per-role hit counts before/after replace (direct-declaration rule) + surgical byte/field conservation
   // 台账批量治理守恒：替换前后各角色命中计数（直接声明口径）+ 外科手术式字节/字段守恒
-  const items = parseLedger("PRISMLOG/台账.md", ledgerLines.join("\n"));
+  const items = parseLedger("Prism Log/台账.md", ledgerLines.join("\n"));
   const declared = [...new Set(items.flatMap((i) => i.fields.roles))];
   const from = declared.length ? rng.pick(declared) : "架构";
   const others = declared.filter((w) => w !== from);
@@ -715,7 +715,7 @@ function runConfigIteration(seed: number): void {
     }
   }
   assert.equal(changedRows, r.hits, `seed=${seed} 改动行数与命中数不符`);
-  const reparsedLedger = parseLedger("PRISMLOG/台账.md", r.lines.join("\n"));
+  const reparsedLedger = parseLedger("Prism Log/台账.md", r.lines.join("\n"));
   for (const w of universe) {
     const expectW =
       w === from
@@ -810,7 +810,7 @@ function runMaintenanceIteration(seed: number): void {
   // W45/W46/W47 的周一
   const mon = weekStartDay(parseDay("2026-11-09") + rng.int(3) * 7);
   const gen = genLedger(rng);
-  const items: LedgerItem[] = parseLedger("PRISMLOG/台账.md", gen.lines.join("\n"));
+  const items: LedgerItem[] = parseLedger("Prism Log/台账.md", gen.lines.join("\n"));
   const ledgerOrder = items.map((i) => pathKey(i.parentPath.concat(i.title)));
   const journalLines = genJournal(rng, mon);
   const body = journalLines.join("\n");

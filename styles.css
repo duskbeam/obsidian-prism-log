@@ -1,6 +1,6 @@
-/* PrismLog styles: moderate information density, readable at a glance; colors follow the established palette
+/* Prism Log styles: moderate information density, readable at a glance; colors follow the established palette
 
-   PrismLog 样式：信息密度适中、一眼可读；颜色遵循既定配色 */
+   Prism Log 样式：信息密度适中、一眼可读；颜色遵循既定配色 */
 
 .prismlog-gantt,
 .prismlog-log,
@@ -52,6 +52,17 @@
   width: 16px;
   height: 16px;
 }
+/* Press feedback for every plugin toolbar button: a subtle 1px press plus darkening,
+   so clicks read as a physical response instead of "pressing a stone"; disabled buttons stay inert.
+
+   所有插件工具栏按钮的按压反馈：轻微下压 1px + 变暗，点击有实体响应而不是"按石头"；禁用态不响应。 */
+.pl-toolbar button {
+  transition: transform 60ms ease, filter 60ms ease;
+}
+.pl-toolbar button:active:not(:disabled) {
+  transform: translateY(1px);
+  filter: brightness(0.92);
+}
 
 .pl-empty {
   padding: 40px 20px;
@@ -66,6 +77,16 @@
   overflow: auto;
   min-height: 0;
 }
+/* Both header rows ride in one sticky wrapper: vertical scrolling never moves them.
+   两行表头共用吸顶容器：纵向滚动时保持不动。 */
+.pl-head {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  width: max-content;
+  min-width: 100%;
+  background: var(--background-primary);
+}
 .pl-row {
   display: flex;
   align-items: stretch;
@@ -76,8 +97,8 @@
   position: sticky;
   left: 0;
   z-index: 3;
-  width: 220px;
-  min-width: 220px;
+  width: var(--pl-label-width, 220px);
+  min-width: var(--pl-label-width, 220px);
   padding: 5px 8px;
   /* Hierarchy indent pinned: each deeper level adds one Chinese-character width (1em = the label font size, consistent across the whole chart)
 
@@ -97,6 +118,37 @@
   position: relative;
   flex: none;
 }
+.pl-header .pl-label {
+  padding-right: 14px;
+}
+/* Drag the right edge of the work-item header to resize the column; double-click resets.
+   拖动工作项表头右缘调整列宽；双击恢复默认。 */
+.pl-label-resize {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: col-resize;
+  z-index: 2;
+}
+.pl-label-resize::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  right: 3px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--background-modifier-border);
+  opacity: 0.45;
+  transition: opacity 80ms ease;
+}
+.pl-header .pl-label:hover .pl-label-resize::after,
+.pl-label-resize:active::after {
+  opacity: 1;
+  background: var(--text-muted);
+}
 .pl-header .pl-month {
   display: inline-block;
   box-sizing: border-box;
@@ -105,6 +157,8 @@
   font-size: 0.85em;
   text-align: center;
   border-right: 1px solid var(--background-modifier-border);
+  white-space: nowrap;
+  overflow: hidden;
 }
 .pl-days .pl-day {
   display: inline-block;

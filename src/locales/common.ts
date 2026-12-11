@@ -9,7 +9,7 @@
  * 导出 strings = { en, zh }，由 src/i18n.ts 门面合并。纯模块，零 import。
  */
 const en = {
-  "app.openSettings": "Open PrismLog settings",
+  "app.openSettings": "Open Prism Log settings",
   // ＋ is a full-width plus sign, kept as is
   // ＋ 为全角加号，保留
   "action.newWorkItem": "＋ New work item",
@@ -60,7 +60,7 @@ const en = {
 };
 
 const zh: Record<keyof typeof en, string> = {
-  "app.openSettings": "打开 PrismLog 设置",
+  "app.openSettings": "打开 Prism Log 设置",
   "action.newWorkItem": "＋ 新建工作项",
   "label.unlinkedLedger": "未关联台账",
   "filter.all": "全部",

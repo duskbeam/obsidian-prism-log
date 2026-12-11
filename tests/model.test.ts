@@ -248,7 +248,7 @@ const LEDGER_BODY = [
 ].join("\n");
 
 function ledgerItems() {
-  return parseLedger("PRISMLOG/台账.md", LEDGER_BODY);
+  return parseLedger("Prism Log/台账.md", LEDGER_BODY);
 }
 
 test("outline-number levels, parent paths, fields, line numbers", () => {
@@ -306,7 +306,7 @@ test("empty-name rows form no work item; a five-segment outline is invalid and r
     ledRow("1.1.1.1.1", "太深"),
     ledRow("1", "真项", "X"),
   ].join("\n");
-  const detailed = parseLedgerDetailed("PRISMLOG/台账.md", body);
+  const detailed = parseLedgerDetailed("Prism Log/台账.md", body);
   assert.equal(detailed.items.length, 1);
   assert.equal(detailed.items[0].title, "真项");
   assert.equal(detailed.items[0].level, 1);
@@ -373,7 +373,7 @@ test("formatLedgerItem + parseLedger roundtrip（format → parse roundtrip）",
   assert.equal(row, "| 1.1 | 工作流F | XXX | 安全 |  |  | 2026-11-10 |");
   const parent = ledRow("1", "父项");
   const item = parseLedger(
-    "PRISMLOG/台账.md",
+    "Prism Log/台账.md",
     [LEDGER_HEADER, LEDGER_ALIGN, parent, row].join("\n"),
   )[1];
   assert.equal(item.title, "工作流F");
@@ -392,7 +392,7 @@ test("spaced role names survive the ledger round trip: written as one comma-join
   assert.equal(row, "| 2.1 | 工作流F |  | Security officer,架构 安全,安全 |  |  |  |");
   const parent = ledRow("2", "父项");
   const parsed = parseLedger(
-    "PRISMLOG/台账.md",
+    "Prism Log/台账.md",
     [LEDGER_HEADER, LEDGER_ALIGN, parent, row].join("\n"),
   )[1];
   assert.equal(parsed.level, 2);
@@ -578,7 +578,7 @@ test("conserve parsed fields and parent chains across reorder (roundtrip)", () =
     reorderedKeys(["Project Alpha", "Workstream E", "工作流F", "Workstream D", "Project Beta", "Project Gamma", "Workstream F"]),
   );
   assert.equal(r.error, undefined);
-  const after = parseLedger("PRISMLOG/台账.md", r.lines.join("\n"));
+  const after = parseLedger("Prism Log/台账.md", r.lines.join("\n"));
   const before = ledgerItems();
   // same work-item set (multiset equality) with fields intact; document order = target order
   // 同一工作项集合（多重集相等），字段原样；文档序 = 目标序
@@ -710,7 +710,7 @@ const W46_BODY = [
 ].join("\n");
 
 function parseW46(body = W46_BODY) {
-  return parseJournalWeek("PRISMLOG/20261109-20261115.md", "20261109-20261115", MON, body, journalKeys());
+  return parseJournalWeek("Prism Log/20261109-20261115.md", "20261109-20261115", MON, body, journalKeys());
 }
 
 // Fixture uses a Chinese weekly journal; assertions target the parsed day/item structure.
@@ -927,6 +927,74 @@ test("rule 1: new day appended at EOF, whole ancestor chain added at once, curso
   assert.ok(!r.lines.some((l) => /^\s*[-*+]\s*$/.test(l)));
 });
 
+test("rule 1: a missing earlier day is inserted before the first later day, existing sections untouched", () => {
+  const base = [
+    W46_HEADER,
+    "",
+    "## 20261110（星期二）",
+    "### 项B",
+    "- b",
+    "",
+    "## 20261111（星期三）",
+    "### 项C",
+    "- c",
+  ];
+  const r = upsertDayEntry(base, MON, parseDay("2026-11-09"), ["项A"]);
+  assert.deepEqual(r.lines, [
+    W46_HEADER,
+    "",
+    "## 20261109（星期一）",
+    "### 项A",
+    "",
+    "## 20261110（星期二）",
+    "### 项B",
+    "- b",
+    "",
+    "## 20261111（星期三）",
+    "### 项C",
+    "- c",
+  ]);
+  // the target heading line (the last newly inserted heading)
+  // 目标标题（最后一条新插标题）行
+  assert.equal(r.cursorLine, 3);
+  assert.equal(r.cursorCh, "### 项A".length);
+});
+
+test("rule 1: path=[] inserts a missing earlier day heading chronologically, cursor at the day heading EOL", () => {
+  const base = [W46_HEADER, "", "## 20261110（星期二）", "### 项B", "- b"];
+  const r = upsertDayEntry(base, MON, parseDay("2026-11-09"), []);
+  assert.deepEqual(r.lines, [
+    W46_HEADER,
+    "",
+    "## 20261109（星期一）",
+    "",
+    "## 20261110（星期二）",
+    "### 项B",
+    "- b",
+  ]);
+  assert.equal(r.cursorLine, 2);
+  assert.equal(r.cursorCh, "## 20261109（星期一）".length);
+});
+
+test("rule 1: chronological insert adds a blank separator only when the preceding line is not blank", () => {
+  const base = [W46_HEADER, "", "## 20261110（星期二）", "### 项B", "- b", "## 20261112（星期四）"];
+  const r = upsertDayEntry(base, MON, parseDay("2026-11-11"), ["项A"]);
+  assert.deepEqual(r.lines, [
+    W46_HEADER,
+    "",
+    "## 20261110（星期二）",
+    "### 项B",
+    "- b",
+    "",
+    "## 20261111（星期三）",
+    "### 项A",
+    "",
+    "## 20261112（星期四）",
+  ]);
+  assert.equal(r.cursorLine, 7);
+  assert.equal(r.cursorCh, "### 项A".length);
+});
+
 test("rule 1: day and ancestors exist → only missing heading levels added, cursor at the last inserted heading EOL", () => {
   const base = [
     W46_HEADER,
@@ -1124,7 +1192,7 @@ const W45_BODY = [
 
 function parseW45() {
   return parseJournalWeek(
-    "PRISMLOG/20261102-20261108.md",
+    "Prism Log/20261102-20261108.md",
     "20261102-20261108",
     parseDay("2026-11-02"),
     W45_BODY,
@@ -1882,10 +1950,10 @@ const REMIND_JOURNAL = [
 ].join("\n");
 
 function remindWorld() {
-  const items = parseLedger("PRISMLOG/台账.md", REMIND_LEDGER);
+  const items = parseLedger("Prism Log/台账.md", REMIND_LEDGER);
   const keys = new Set(items.map((i) => pathKey(i.parentPath.concat(i.title))));
   const days = parseJournalWeek(
-    "PRISMLOG/20261109-20261115.md",
+    "Prism Log/20261109-20261115.md",
     "20261109-20261115",
     parseDay("2026-11-09"),
     REMIND_JOURNAL,
@@ -1990,7 +2058,7 @@ test("scan = plan end + derived status; blocked flagged, no plan excluded, not-y
 test("completed/done exempt; reopening restores reminders", () => {
   const ledger = [LEDGER_HEADER, LEDGER_ALIGN, ledRow("1", "乙", "", "", "", "", "2026-11-08")].join("\n");
   const worldOf = (marker: string, extra: string[] = []) => {
-    const items = parseLedger("PRISMLOG/台账.md", ledger);
+    const items = parseLedger("Prism Log/台账.md", ledger);
     const keys = new Set(items.map((i) => pathKey(i.parentPath.concat(i.title))));
     const lines = [
       "# 20261102~20261108（2026W45）",
@@ -2001,7 +2069,7 @@ test("completed/done exempt; reopening restores reminders", () => {
       ...extra,
     ];
     const days = parseJournalWeek(
-      "PRISMLOG/20261102-20261108.md",
+      "Prism Log/20261102-20261108.md",
       "20261102-20261108",
       parseDay("2026-11-02"),
       lines.join("\n"),
@@ -2649,7 +2717,7 @@ test("recognize nested paths, matching ordinals by ledger-resolved full path", (
     "| 2 | Project Alpha | XXX |  |  |  |  |",
     "| 2.1 | 工作流F |  |  |  |  |  |",
   ].join("\n");
-  const items = parseLedger("PRISMLOG/台账.md", ledgerBody);
+  const items = parseLedger("Prism Log/台账.md", ledgerBody);
   const order = items.map((i) => pathKey(i.parentPath.concat(i.title)));
   assert.deepEqual(items[2].parentPath, ["Project Alpha"]);
 
@@ -3086,6 +3154,61 @@ test("run shell cleanup then sorting in one pass with correct changed/removedShe
     "### 乙",
     "- 乙内容",
   ]);
+});
+
+test("maintenance: order day sections chronologically before sorting work items", () => {
+  const lines = [
+    W46_HEADER,
+    "",
+    "## 20261110（星期二）",
+    "### 乙",
+    "- 乙内容",
+    "",
+    "## 20261109（星期一）",
+    "### 甲",
+    "- 甲内容",
+  ];
+  const order = [pathKey(["甲"]), pathKey(["乙"])];
+  const r = maintenancePass(lines.join("\n"), MON, SHELL_TODAY, order);
+  assert.equal(r.changed, true);
+  assert.equal(r.sorted, true);
+  assert.deepEqual(r.text.split("\n"), [
+    W46_HEADER,
+    "",
+    "## 20261109（星期一）",
+    "### 甲",
+    "- 甲内容",
+    "",
+    "## 20261110（星期二）",
+    "### 乙",
+    "- 乙内容",
+  ]);
+  // idempotent: second pass is byte-identical and reports no change
+  // 幂等：第二遍字节恒等且无变化
+  const r2 = maintenancePass(r.text, MON, SHELL_TODAY, order);
+  assert.equal(r2.changed, false);
+  assert.equal(r2.text, r.text);
+});
+
+test("maintenance: leave day sections untouched when a non-day H2 cuts between them", () => {
+  const lines = [
+    W46_HEADER,
+    "",
+    "## 20261110（星期二）",
+    "### 乙",
+    "- 乙内容",
+    "",
+    "## 备注",
+    "说明文字",
+    "",
+    "## 20261109（星期一）",
+    "### 甲",
+    "- 甲内容",
+  ];
+  const body = lines.join("\n");
+  const r = maintenancePass(body, MON, SHELL_TODAY, [pathKey(["甲"]), pathKey(["乙"])]);
+  assert.equal(r.changed, false);
+  assert.equal(r.text, body);
 });
 
 // Fixture uses Chinese journal lines; assertions target idempotence and byte identity.

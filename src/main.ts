@@ -16,10 +16,12 @@ import {
 } from "obsidian";
 import type { Extension } from "@codemirror/state";
 import {
+  appendDayEntryLine,
   cleanupJournalShells,
   configPath,
   dataFileLanguage,
   ensureConfigFile,
+  ensureLedgerFile,
   ensurePrismLogDir,
   isLedgerPath,
   isScopedWeekNotePath,
@@ -45,14 +47,25 @@ import {
 } from "./editorDecor";
 import { StatusSuggest, TitleSuggest } from "./editorSuggest";
 import { WorkItemModal, type ParentOption } from "./createModal";
+import { defaultSetupLanguage, shouldShowFirstRunSetup } from "./setup";
+import { openSetupModal, type SetupModalResult } from "./setupModal";
 import { renderRoleVocabSection } from "./roleVocab";
 import { RemindEngine } from "./remind";
-import { GANTT_SCHEMES, ganttSchemeLabel, GanttView, VIEW_TYPE_GANTT } from "./ganttView";
+import {
+  clampDailyWorkHours,
+  DEFAULT_DAILY_WORK_HOURS,
+  GANTT_SCHEMES,
+  ganttSchemeLabel,
+  GanttView,
+  VIEW_TYPE_GANTT,
+} from "./ganttView";
 import { LogView, VIEW_TYPE_LOG } from "./logView";
 import { ReportView, VIEW_TYPE_REPORT } from "./reportView";
 import {
+  DATA_FILE_NAMES,
   DEFAULT_REMIND_LEAD_DAYS,
   DEFAULT_SCOPE_DIR,
+  LEDGER_MAX_LEVEL,
   REMIND_PRESETS,
   dayToString,
   headingParentContext,
@@ -60,10 +73,13 @@ import {
   movedOutOfScope,
   normalizeDataFileLanguage,
   normalizeScopeDir,
+  parseDay,
   parseLedgerDetailed,
   parseRemindLeadDays,
   parseWeekFileName,
   pathKey,
+  todayString,
+  weekStartDay,
   scanJournalHeads,
   scopeAfterRename,
   type DataFileLanguage,
@@ -74,6 +90,7 @@ import {
 } from "./model";
 import { uiScaleRatio } from "./uiScale";
 import {
+  getLocale,
   ledgerIssueText,
   modelErrorText,
   setLocale,
@@ -94,6 +111,14 @@ export interface PrismLogSettings {
    * 甘特图计划/实际显示方案（GANTT_SCHEMES 的 id）
    */
   ganttScheme: string;
+  /**
+   * Daily work-hour target for the Gantt work-hour heatmap: a day's hours ÷ target drives the
+   * cell intensity (4 steps, capped at the target); 1–24, default 8, normalized on load.
+   *
+   * 甘特工时热力方案的每日工作时长目标：当日工时 ÷ 目标 → 格子深浅（4 档，达到目标封顶）；
+   * 1–24，默认 8，onload 规整。
+   */
+  dailyWorkHours: number;
   /**
    * UI scale percentage for the three views (100 = the same size as the md body --font-text-size)
    *
@@ -163,6 +188,23 @@ export interface PrismLogSettings {
    */
   dataFileLanguage: DataFileLanguage;
   /**
+   * First-run setup finished flag: false = the welcome/setup dialog may still be offered (only
+   * when no data file exists); true = never offer it again automatically. Existing users whose
+   * data files already exist are marked true silently on the first launch of this version.
+   *
+   * 首启初始化完成标记：false = 仍可弹欢迎/初始化向导（仅当没有任何数据文件时）；
+   * true = 不再自动弹出。已有数据文件的老用户在升级后首次启动时静默置 true。
+   */
+  setupCompleted: boolean;
+  /**
+   * Gantt "hide completed" filter: completed rows (and completed-only subtrees) disappear while
+   * ancestors of active rows stay; off by default (no rows hidden without an explicit opt-in).
+   *
+   * 甘特「隐藏已完成」过滤：已完成行（及其纯已完成子树）隐藏，活跃行的祖先保留；
+   * 默认关闭（不主动隐藏任何行）。
+   */
+  hideCompleted: boolean;
+  /**
    * UI language: auto = follow the Obsidian host (getLanguage feature detection), en/zh = manual override; hand-edited unknown values fall back to auto
    *
    * 界面语言：auto=跟随 Obsidian 宿主（getLanguage 特性检测），en/zh=手动覆盖；手改未知值回落 auto
@@ -190,6 +232,7 @@ export interface PrismLogSettings {
 
 const DEFAULT_SETTINGS: PrismLogSettings = {
   ganttScheme: "diamond",
+  dailyWorkHours: DEFAULT_DAILY_WORK_HOURS,
   uiScale: 100,
   ganttLabelWidth: 220,
   orphanDecor: true,
@@ -200,6 +243,8 @@ const DEFAULT_SETTINGS: PrismLogSettings = {
   journalSortOnOpen: true,
   scopeDir: DEFAULT_SCOPE_DIR,
   dataFileLanguage: "en",
+  setupCompleted: false,
+  hideCompleted: false,
   interfaceLanguage: "auto",
   remindEnabled: true,
   remindLeadDays: [...DEFAULT_REMIND_LEAD_DAYS],
@@ -214,11 +259,11 @@ const DEFAULT_SETTINGS: PrismLogSettings = {
 const UI_SCALE_OPTIONS = [80, 90, 100, 110, 125, 150];
 
 /**
- * All command ids (command IDs are permanently stable - the eight items such as `create-work-item`;
+ * All command ids (command IDs are permanently stable - the nine items such as `create-work-item`;
  * only display names change); registerCommands removes by
  * this list when re-registering idempotently.
  *
- * 全部命令 id（命令 ID 永久稳定——`create-work-item` 等八项，
+ * 全部命令 id（命令 ID 永久稳定——`create-work-item` 等九项，
  * 变的只是显示名）；registerCommands 幂等重注册时按此清单 removeCommand。
  */
 const COMMAND_IDS = [
@@ -230,6 +275,7 @@ const COMMAND_IDS = [
   "register-heading-to-ledger",
   "cleanup-current-journal",
   "correct-ledger-numbers",
+  "open-setup-guide",
 ] as const;
 
 /**
@@ -321,6 +367,14 @@ export default class PrismLogPlugin extends Plugin {
   private pendingLedgerValidation:
     | { path: string; text?: string; prevItems: LedgerItem[] }
     | null = null;
+  /**
+   * Intentional parent changes awaiting their one-shot `outlineReparent` warning suppression
+   * (fromKey/toKey are path keys; entries expire after a short window)
+   *
+   * 等待一次性抑制 `outlineReparent` 警告的有意改父级记录
+   * （fromKey/toKey 为路径键；短窗口后过期）
+   */
+  private expectedReparents: Array<{ fromKey: string; toKey: string; at: number }> = [];
   private remind: RemindEngine | null = null;
   settings: PrismLogSettings = { ...DEFAULT_SETTINGS };
   /**
@@ -382,6 +436,18 @@ export default class PrismLogPlugin extends Plugin {
     ) {
       if (typeof this.settings[key] !== "boolean") this.settings[key] = true;
     }
+    // First-run flag: hand-edited non-boolean values fall back to false (the file-presence check
+    // in runStartupSetup still protects existing data - a vault with any data file is marked done
+    // silently and never sees the dialog)
+    // 首启标记：data.json 手改的非布尔值回落 false（runStartupSetup 的文件存在性检查仍保护
+    // 既有数据——只要有任何数据文件就静默标记完成，不会弹窗）
+    if (typeof this.settings.setupCompleted !== "boolean") this.settings.setupCompleted = false;
+    // Gantt hide-completed filter: hand-edited non-boolean values fall back to off (same convention)
+    // 甘特隐藏已完成过滤：data.json 手改非布尔值回落关闭（同款约定）
+    if (typeof this.settings.hideCompleted !== "boolean") this.settings.hideCompleted = false;
+    // Daily work-hour target: clamp invalid/hand-edited values (same normalization the Gantt uses)
+    // 每日工作时长：非法/手改值夹紧（与甘特同款规整）
+    this.settings.dailyWorkHours = clampDailyWorkHours(this.settings.dailyWorkHours);
     // Normalize the scope directory and sync the data layer's single entry point (must precede ensurePrismLogDir - directory creation follows the scope)
     // 作用域目录规整并同步数据层统一入口（必须早于 ensurePrismLogDir——目录确保跟随作用域）
     this.settings.scopeDir = normalizeScopeDir(
@@ -484,35 +550,16 @@ export default class PrismLogPlugin extends Plugin {
     });
 
     await ensurePrismLogDir(this.app);
-    // The config file (role vocabulary) is ensured to exist at startup (template = section placeholder +
-    // empty table header; if it already exists it is left untouched).
-    // The vault's in-memory file index is built only after ALL plugins have finished onload, so it cannot be
-    // queried during onload. It is queried in onLayoutReady instead: by the time the UI is ready the index
-    // exists, so what it returns is the truth. Failure does not block loading - the later vocabulary write-back
-    // (processConfig -> ensureConfigFile) retries and notifies. Waiting inside onload does not help: it only
-    // delays the index by the same amount, and waiting ~3s triggers the host's 「加载时间过长。禁用」 watchdog.
-    // 配置文件（角色词表）随启动确保存在（模板 = 分节占位 + 空表头；已存在则原样不动）。
-    // vault 内存文件清单在全部插件 onload 完成之后才建立，加载阶段查不到清单。
-    // 清单查询放在 onLayoutReady：界面就绪时清单必已建立，查得即真相。失败不阻断加载——
-    // 后续词表写回（processConfig → ensureConfigFile）会再次尝试并提示。onload 内等待不是出路：
-    // 只会把清单就绪相应推后，且等待 ~3s 会触发宿主的「加载时间过长。禁用」看门狗。
+    // Startup data-file self-check / first-run setup. The vault's in-memory file index is built
+    // only after ALL plugins have finished onload, so it cannot be queried during onload; the
+    // check runs in onLayoutReady instead (by then the index exists, so what it returns is the
+    // truth). Failure does not block loading - the later vocabulary write-back
+    // (processConfig -> ensureConfigFile) retries and notifies.
+    // 启动数据文件自检 / 首启初始化。vault 内存文件清单在全部插件 onload 完成之后才建立，
+    // 加载阶段查不到；故检查放在 onLayoutReady（界面就绪时清单必已建立，查得即真相）。
+    // 失败不阻断加载——后续词表写回（processConfig → ensureConfigFile）会再次尝试并提示。
     this.app.workspace.onLayoutReady(() => {
-      void ensureConfigFile(this.app).catch((e) => {
-        // Error-code wiring: ModelError picks localized copy by code, other errors pass their message through verbatim.
-        // {name} = the config file name actually being operated on: the configPath-resolved path minus the directory
-        // (resolution includes legacy fallback - when config is en but the index only holds 配置.md, the notice names
-        // 配置.md), so the string entry never hard-codes a file name
-        // 错误码接线：ModelError 按 code 取本地化文案，其余错误原样透传 message。
-        // {name} = 实际操作的配置文件名：configPath 解析出的路径去目录（解析含 legacy 回落
-        // ——配置 en 而清单里只有 配置.md 时，提示的就是 配置.md），词条不写死文件名
-        const cfgPath = configPath(this.app);
-        new Notice(
-          t("main.notice.configInitFailed", {
-            name: cfgPath.slice(cfgPath.lastIndexOf("/") + 1),
-            msg: modelErrorText(e),
-          }),
-        );
-      });
+      void this.runStartupSetup();
     });
 
     // Rebuild the ledger cache at startup (shared by multiple features; missing file = empty ledger, no throw; incremental refresh afterwards via vault events)
@@ -762,6 +809,165 @@ export default class PrismLogPlugin extends Plugin {
         })();
       },
     });
+
+    // Welcome/setup guide re-entry: the first-run dialog is automatic; this command lets users
+    // reopen the usage introduction later (guide mode shows the current data files).
+    // 欢迎/初始化向导重入：首启弹窗自动出现；本命令供之后重看用法介绍
+    // （向导模式显示当前数据文件）。
+    this.addCommand({
+      id: "open-setup-guide",
+      name: t("main.cmd.openSetupGuide"),
+      callback: () => this.openSetupGuide(),
+    });
+  }
+
+  /**
+   * Presence of the ledger/config data files (either language's name) under the current scope.
+   * Called after the vault index is ready (onLayoutReady); a directory alone does not count.
+   *
+   * 当前作用域下台账/配置数据文件的存在性（两种语言名都算）。
+   * 在 vault 清单就绪后调用（onLayoutReady）；只有目录不算。
+   */
+  private dataFilePresence(): { ledger: boolean; config: boolean } {
+    const dir = scopeDir();
+    const exists = (name: string) =>
+      this.app.vault.getAbstractFileByPath(`${dir}/${name}`) instanceof TFile;
+    return {
+      ledger: exists(DATA_FILE_NAMES.ledger.en) || exists(DATA_FILE_NAMES.ledger.zh),
+      config: exists(DATA_FILE_NAMES.config.en) || exists(DATA_FILE_NAMES.config.zh),
+    };
+  }
+
+  /**
+   * Startup data-file self-check + first-run setup:
+   * - old user (any data file exists, flag missing) -> mark completed silently, ensure config;
+   * - fresh install (no data file, flag false) -> welcome dialog: choose language, then create
+   *   config + ledger and optionally open the Gantt;
+   * - completed -> ensure config only (same as before).
+   *
+   * 启动数据文件自检 + 首启初始化：
+   * - 老用户（已有任一数据文件、标记缺失）→ 静默标记完成，确保配置文件；
+   * - 全新安装（无数据文件、标记 false）→ 欢迎弹窗：选语言，随后创建配置 + 台账，
+   *   可选打开甘特图；
+   * - 已完成 → 只确保配置文件（同原行为）。
+   */
+  private async runStartupSetup(): Promise<void> {
+    if (!this.settings.setupCompleted) {
+      const present = this.dataFilePresence();
+      if (!shouldShowFirstRunSetup(this.settings.setupCompleted, present)) {
+        // Existing data surface: never prompt, never rename/convert; record the migration once.
+        // 已有数据面：不弹窗、不改名/不转换；只记录一次迁移完成。
+        this.settings.setupCompleted = true;
+        await this.saveSettings();
+      } else {
+        const uiLocale = resolveUiLocale(this.settings.interfaceLanguage);
+        const result = await openSetupModal(this.app, {
+          mode: "setup",
+          initialLanguage: defaultSetupLanguage(uiLocale),
+          uiScale: uiScaleRatio(this.settings.uiScale),
+        });
+        // Setup mode always resolves (dismiss = current selection); the guard is for type safety.
+        // setup 模式总会返回（直接关闭 = 当前选择）；此守卫只用于类型收窄。
+        if (result) {
+          await this.applySetupResult(result);
+          return;
+        }
+      }
+    }
+    await this.ensureConfigWithNotice();
+  }
+
+  /**
+   * Applies the first-run choice: persist language, mark setup completed, create config + ledger.
+   * File-creation failures surface as a Notice but do not undo the language choice (the ensure
+   * channels retry later).
+   *
+   * 落定首启选择：保存语言、标记完成、创建配置 + 台账。
+   * 文件创建失败只提示、不回滚语言选择（ensure 通道之后会重试）。
+   */
+  private async applySetupResult(result: SetupModalResult): Promise<void> {
+    this.settings.dataFileLanguage = result.language;
+    setDataFileLanguage(result.language);
+    this.settings.setupCompleted = true;
+    await this.saveSettings();
+    try {
+      const config = await ensureConfigFile(this.app);
+      const ledger = await ensureLedgerFile(this.app);
+      await refreshLedgerSnapshot(this.app);
+      this.scheduleRefresh();
+      new Notice(
+        t("setup.notice.done", {
+          ledger: ledger.name,
+          config: config.name,
+          scope: this.settings.scopeDir,
+        }),
+      );
+    } catch (e) {
+      new Notice(t("setup.notice.failed", { msg: modelErrorText(e) }));
+      return;
+    }
+    if (result.openGantt) await this.activateView(VIEW_TYPE_GANTT);
+  }
+
+  /**
+   * Ensures the config file at startup and surfaces a localized Notice on failure (the original
+   * onLayoutReady self-check wiring, extracted for the setup branches).
+   *
+   * 启动时确保配置文件存在，失败弹本地化提示（原 onLayoutReady 自检接线，抽出供
+   * 首启分支复用）。
+   */
+  private async ensureConfigWithNotice(): Promise<void> {
+    try {
+      await ensureConfigFile(this.app);
+    } catch (e) {
+      // Error-code wiring: ModelError picks localized copy by code, other errors pass their message through verbatim.
+      // {name} = the config file name actually being operated on: the configPath-resolved path minus the directory
+      // (resolution includes legacy fallback - when config is en but the index only holds 配置.md, the notice names
+      // 配置.md), so the string entry never hard-codes a file name
+      // 错误码接线：ModelError 按 code 取本地化文案，其余错误原样透传 message。
+      // {name} = 实际操作的配置文件名：configPath 解析出的路径去目录（解析含 legacy 回落
+      // ——配置 en 而清单里只有 配置.md 时，提示的就是 配置.md），词条不写死文件名
+      const cfgPath = configPath(this.app);
+      new Notice(
+        t("main.notice.configInitFailed", {
+          name: cfgPath.slice(cfgPath.lastIndexOf("/") + 1),
+          msg: modelErrorText(e),
+        }),
+      );
+    }
+  }
+
+  /**
+   * Manual re-entry to the welcome guide (command palette / settings button):
+   * uses setup mode when the data surface has not been initialized yet, otherwise guide mode
+   * (usage introduction + current files; no language switch).
+   *
+   * 手动重开欢迎向导（命令面板 / 设置页按钮）：
+   * 数据面尚未初始化时走 setup 模式，否则走 guide 模式
+   * （用法介绍 + 当前文件；不改语言）。
+   */
+  openSetupGuide(): void {
+    const present = this.dataFilePresence();
+    if (!this.settings.setupCompleted && !present.ledger && !present.config) {
+      void this.runStartupSetup();
+      return;
+    }
+    // Show the actually resolved names (per-file legacy fallback), not just the setting -
+    // in a vault with 台账.md + a setting of en, the guide must not claim Ledger.md.
+    // 显示实际解析出的文件名（逐文件 legacy 回落），而不是只看设置——
+    // 有 台账.md 而设置为 en 的库里，向导不能写成 Ledger.md。
+    const fileName = (p: string) => p.slice(p.lastIndexOf("/") + 1);
+    void openSetupModal(this.app, {
+      mode: "guide",
+      initialLanguage: this.settings.dataFileLanguage,
+      uiScale: uiScaleRatio(this.settings.uiScale),
+      guideFiles: {
+        ledger: fileName(ledgerPath(this.app)),
+        config: fileName(configPath(this.app)),
+      },
+    }).then((result) => {
+      if (result?.openGantt) void this.activateView(VIEW_TYPE_GANTT);
+    });
   }
 
   onunload(): void {
@@ -835,8 +1041,28 @@ export default class PrismLogPlugin extends Plugin {
    *
    * 编辑工作项（甘特图点行标题进入）：预填本项声明字段，继承值作占位提示
    */
-  openEditModal(row: GanttRow): void {
+  async openEditModal(row: GanttRow): Promise<void> {
     const f = row.fields;
+    const world = await readWorld(this.app);
+    const fromPath = row.path;
+    const fromKey = pathKey(fromPath);
+    const startsWithFrom = (p: string[]): boolean =>
+      p.length >= fromPath.length && pathKey(p.slice(0, fromPath.length)) === fromKey;
+    // Subtree height bounds the reachable parent depth (moving a deep subtree under a deep parent can exceed the cap)
+    // 子树高度决定可选的父项深度上限（深子树挂到深父项下可能超限）
+    let height = 0;
+    for (const it of world.items) {
+      const p = it.parentPath.concat(it.title);
+      if (startsWithFrom(p)) height = Math.max(height, p.length - fromPath.length);
+    }
+    const parentOptions: ParentOption[] = world.items
+      .filter((it) => {
+        const p = it.parentPath.concat(it.title);
+        // Exclude the item itself and its descendants (cycle), and targets that would exceed the depth cap
+        // 排除自身与后代（成环），以及会超过层级上限的目标
+        return !startsWithFrom(p) && p.length + 1 + height <= LEDGER_MAX_LEVEL;
+      })
+      .map((it) => ({ path: it.parentPath.concat(it.title), outline: it.outline }));
     new WorkItemModal(
       this.app,
       {
@@ -848,11 +1074,59 @@ export default class PrismLogPlugin extends Plugin {
         planStart: f.planStartDay !== undefined ? dayToString(f.planStartDay) : "",
         planEnd: f.planEndDay !== undefined ? dayToString(f.planEndDay) : "",
       },
-      [],
+      parentOptions,
       { project: row.project, roles: row.roles, type: row.type },
       () => this.refreshAll(),
       uiScaleRatio(this.settings.uiScale),
+      undefined,
+      (from, to) => this.expectReparent(from, to),
     ).open();
+  }
+
+  /**
+   * Register an intentional parent change so the ledger validation pass suppresses the
+   * "parent changed, history may be unlinked" warning for it (the weekly-note migration follows the write).
+   *
+   * 登记一次有意的父级变化：台账校验 pass 对该次变化抑制「父级变化、历史可能失联」警告
+   * （周记迁移在写入之后立即执行）。
+   */
+  private expectReparent(fromPath: string[], newParentPath: string[]): void {
+    const title = fromPath[fromPath.length - 1] ?? "";
+    this.expectedReparents.push({
+      fromKey: pathKey(fromPath),
+      toKey: pathKey(newParentPath.concat(title)),
+      at: Date.now(),
+    });
+  }
+
+  /**
+   * Gantt row action: one click marks the item done (writes today's `完成` / `done` content line
+   * under it in the current week's note) or reopens it (`重开` / `reopen`, a plain record that
+   * deriveStatus pushes back to in-progress). The weekly-note write goes through the same
+   * combined-write channel as the Gantt cell click; the vault event refreshes the three views,
+   * and scheduleRefresh keeps the status badge in step. Duplicate clicks are deduped by the data
+   * layer (same line already at the cursor).
+   *
+   * 甘特行操作：一键标记完成（把今天的 `完成` / `done` 内容行写到本周周记的本项下），
+   * 或重开（`重开` / `reopen`，普通记录，deriveStatus 推回进行中）。周记写入复用甘特
+   * 日格点击的组合写通道；vault 事件刷新三视图，scheduleRefresh 同步状态徽标。
+   * 连点由数据层去重（光标行已有同文）。
+   */
+  async toggleItemDone(row: GanttRow): Promise<void> {
+    const done = row.status !== "已完成";
+    const today = parseDay(todayString());
+    const monday = weekStartDay(today);
+    const en = getLocale() === "en";
+    const marker = done ? (en ? "done" : "完成") : en ? "reopen" : "重开";
+    try {
+      await appendDayEntryLine(this.app, monday, today, row.path, `- ${marker}`);
+      new Notice(
+        t(done ? "gantt.notice.markedDone" : "gantt.notice.reopened", { title: row.title }),
+      );
+      this.scheduleRefresh();
+    } catch (e) {
+      new Notice(t("gantt.notice.statusWriteFailed", { msg: modelErrorText(e) }));
+    }
   }
 
   /**
@@ -974,7 +1248,24 @@ export default class PrismLogPlugin extends Plugin {
         });
       }
     }
-    this.showLedgerIssues(issues);
+    // Intentional parent changes migrate the weekly notes right after the ledger write: suppress the
+    // one-shot "history may be unlinked" warning for exactly that transition (entries expire).
+    // 有意改上级会在台账写入后立即迁移周记：只对这一条转变抑制一次「历史可能失联」提示（过期作废）。
+    const now = Date.now();
+    this.expectedReparents = this.expectedReparents.filter((e) => now - e.at < 15_000);
+    const filtered = issues.filter((issue) => {
+      if (issue.code !== "outlineReparent") return true;
+      const title = issue.title ?? "";
+      const oldKey = pathKey((issue.oldParentPath ?? []).concat(title));
+      const newKey = pathKey((issue.newParentPath ?? []).concat(title));
+      const at = this.expectedReparents.findIndex(
+        (e) => e.fromKey === oldKey && e.toKey === newKey,
+      );
+      if (at < 0) return true;
+      this.expectedReparents.splice(at, 1);
+      return false;
+    });
+    this.showLedgerIssues(filtered);
   }
 
   /**
@@ -1360,6 +1651,12 @@ class PrismLogSettingTab extends PluginSettingTab {
     ]) {
       helpList.createEl("li", { text: line });
     }
+    // Welcome-guide re-entry: a visible entry for users who never open the command palette
+    // (the automatic first-run dialog only appears on a fresh data surface).
+    // 欢迎向导重入：不打开命令面板的用户也有可见入口
+    // （自动首启弹窗只在数据面全新时出现）。
+    help.createEl("button", { text: t("setup.guide.open"), cls: "pl-setting-guide-btn" })
+      .addEventListener("click", () => this.plugin.openSetupGuide());
     // Scope directory: the root under which the plugin reads/writes data (changes take effect immediately, old-directory files are not migrated;
     // when the directory is renamed/moved, the rename linkage follows automatically - see vault.on("rename"))
     // 作用域目录：插件读写数据的根（改动即时生效、不迁移旧目录文件；
@@ -1439,6 +1736,36 @@ class PrismLogSettingTab extends PluginSettingTab {
           this.plugin.settings.ganttScheme = v;
           void this.plugin.saveSettings();
           this.plugin.refreshGantt();
+        });
+      });
+    // Daily work-hour target for the heatmap scheme: text field, committed on blur/Enter so typing
+    // (e.g. "0.5") never gets clamped mid-keystroke; empty/invalid falls back to the default.
+    // 工时热力方案的每日目标：文本框，失焦/回车时提交，避免边打字边夹紧（如输入 "0.5" 中途被改）；
+    // 空/非法回落默认值。
+    new Setting(containerEl)
+      .setName(t("main.setting.dailyWorkHours.name"))
+      .setDesc(t("main.setting.dailyWorkHours.desc"))
+      .addText((text) => {
+        text.inputEl.type = "number";
+        text.inputEl.min = "1";
+        text.inputEl.max = "24";
+        text.inputEl.step = "0.5";
+        text.setValue(String(this.plugin.settings.dailyWorkHours));
+        const commit = () => {
+          const raw = text.getValue().trim();
+          const next =
+            raw === "" ? DEFAULT_DAILY_WORK_HOURS : clampDailyWorkHours(Number(raw));
+          this.plugin.settings.dailyWorkHours = next;
+          text.setValue(String(next));
+          void this.plugin.saveSettings();
+          this.plugin.refreshGantt();
+        };
+        text.inputEl.addEventListener("blur", commit);
+        text.inputEl.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter") {
+            commit();
+            text.inputEl.blur();
+          }
         });
       });
     new Setting(containerEl)

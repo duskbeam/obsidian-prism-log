@@ -1760,6 +1760,195 @@ export function reorderLedgerRows(
   return { lines: norm.lines, changed: true };
 }
 
+/**
+ * Errors specific to moving a work item under another parent (format issues travel in `issues`)
+ *
+ * 调整上级专属的错误码（格式问题仍走 `issues`）
+ */
+export type LedgerMoveErrorCode =
+  | "itemNotFound"
+  | "parentNotFound"
+  | "moveIntoSelf"
+  | "moveTooDeep"
+  | "moveTitleDuplicate"
+  | "moveFailed";
+
+export interface LedgerMoveResult {
+  lines: string[];
+  /**
+   * The moved item's row line after the move (-1 on failure)
+   *
+   * 移动后目标行的行号（失败 = -1）
+   */
+  headingLine: number;
+  error?: LedgerMoveErrorCode;
+  /**
+   * Internal structural failure detail (already localized at the data layer where possible)
+   *
+   * 内部结构失败详情（数据层能本地化的地方已本地化）
+   */
+  detail?: string;
+  issues?: LedgerIssue[];
+}
+
+/**
+ * Move a work item (with its whole subtree) under another parent in the ledger (pure, table storage).
+ * - The table is corrected to canonical DFS first (no-op on healthy tables; ambiguous issues block the move);
+ * - The subtree block is cut out, its outline prefix rewritten to the target parent's next child number,
+ *   and the block inserted at the end of the target parent's block (top level = table end);
+ * - Title/fields/unknown cells/comments/the reserved region are untouched; ambiguous states are never guessed.
+ * Same parent = no-op. Validation: item exists, parent exists, no self/descendant target, depth <= 4,
+ * no same-title child under the target parent.
+ *
+ * 在台账中把工作项（连同整棵子树）移到另一个父项下（纯函数，表格存储）。
+ * - 先把表校正到规范 DFS（健康表零变化；歧义问题阻止移动）；
+ * - 切出子树块，按目标父项的下一个子序号改前缀，再插到目标父项块末尾（顶级 = 表尾）；
+ * - 名称/字段/未知列/注释/保留区不动；歧义状态绝不猜。同一父项 = 无操作。
+ * 校验：项存在、父项存在、不能移到自身/后代、层级 ≤ 4、目标父项下不得有同名子项。
+ */
+export function moveLedgerSubtree(
+  lines: string[],
+  fromPath: string[],
+  newParentPath: string[],
+): LedgerMoveResult {
+  const fail = (
+    error: LedgerMoveErrorCode,
+    issues?: LedgerIssue[],
+    detail?: string,
+  ): LedgerMoveResult => ({ lines, headingLine: -1, error, issues, detail });
+  if (!fromPath.length) return fail("itemNotFound");
+
+  // Canonical DFS first: parent links are unambiguous and the moved subtree is one contiguous block.
+  // 先校正到规范 DFS：父链无歧义，子树在物理上是一块连续行。
+  const corrected = correctLedgerOutline(lines);
+  if (corrected.error) return fail("moveFailed", corrected.issues, corrected.error);
+  if (corrected.issues.some((i) => i.severity === "error")) {
+    return fail("moveFailed", corrected.issues);
+  }
+  const source = corrected.lines;
+  const scan = scanLedgerTable(source);
+  if (scan.headerLine < 0 || scan.outlineIdx < 0) return fail("moveFailed", scan.issues);
+  const valid = scan.rows.filter((r) => r.valid && !!r.title);
+  const fromKey = pathKey(fromPath);
+  const from = valid.find((r) => pathKey(r.parentPath.concat(r.title)) === fromKey);
+  if (!from) return fail("itemNotFound");
+
+  // Same parent = no structural change (field edits stay on the upsert path)
+  // 同一父项 = 结构不变（字段编辑仍走 upsert）
+  if (pathKey(from.parentPath) === pathKey(newParentPath)) {
+    return { lines, headingLine: from.line };
+  }
+
+  if (newParentPath.length) {
+    const parentKey = pathKey(newParentPath);
+    if (!valid.some((r) => pathKey(r.parentPath.concat(r.title)) === parentKey)) {
+      return fail("parentNotFound");
+    }
+    // Target inside the moved subtree (including itself) would create a cycle
+    // 目标落在被移动子树内（含自身）会成环
+    if (
+      newParentPath.length >= fromPath.length &&
+      pathKey(newParentPath.slice(0, fromPath.length)) === fromKey
+    ) {
+      return fail("moveIntoSelf");
+    }
+  }
+
+  const inSubtree = (r: LedgerRow): boolean => {
+    const p = r.parentPath.concat(r.title);
+    return p.length >= fromPath.length && pathKey(p.slice(0, fromPath.length)) === fromKey;
+  };
+  let height = 0;
+  for (const r of valid) if (inSubtree(r)) height = Math.max(height, r.level - from.level);
+  if (newParentPath.length + 1 + height > LEDGER_MAX_LEVEL) return fail("moveTooDeep");
+
+  for (const r of valid) {
+    if (pathKey(r.parentPath) === pathKey(newParentPath) && r.title === from.title) {
+      return fail("moveTitleDuplicate");
+    }
+  }
+
+  // Moved block: own row through the next valid item at the same/shallower level; comments and
+  // empty-name rows travel with it, pure trailing blank lines stay behind as table padding.
+  // 子树块：本行起至下一个同级/更浅的合法项行；注释与空名称行随块走，纯尾部空行留在原处当表内留白。
+  let blockEnd = scan.regionEnd;
+  for (const r of valid) {
+    if (r.line > from.line && r.level <= from.level) {
+      blockEnd = r.line;
+      break;
+    }
+  }
+  while (blockEnd > from.line + 1 && !source[blockEnd - 1].trim()) blockEnd--;
+
+  // Target prefix = next child number under the new parent (top level = append after the last root)
+  // 目标前缀 = 新父项下的下一个子序号（顶级 = 追加到最后一个根项之后）
+  let newRoot: string;
+  if (newParentPath.length === 0) {
+    newRoot = String(valid.filter((r) => r.level === 1).length + 1);
+  } else {
+    const parent = valid.find(
+      (r) => pathKey(r.parentPath.concat(r.title)) === pathKey(newParentPath),
+    )!;
+    const childCount = valid.filter((r) => r.parentOutline === parent.outline).length;
+    newRoot = `${parent.outline}.${childCount + 1}`;
+  }
+
+  // Rewrite the subtree's outline cells before cutting (source line numbers are still valid)
+  // 切块前先改子树编号单元格（此时仍用源行号）
+  const block = source.slice(from.line, blockEnd);
+  for (const r of valid) {
+    if (!inSubtree(r)) continue;
+    const number = newRoot + r.outline.slice(from.outline.length);
+    const cells = [...r.row.cells];
+    while (cells.length <= scan.outlineIdx) cells.push("  ");
+    cells[scan.outlineIdx] = padCellLike(cells[scan.outlineIdx] ?? "", number);
+    block[r.line - from.line] = joinConfigTableRow({ ...r.row, cells });
+  }
+
+  // Cut, then insert at the end of the target parent's block (top level = before the reserved region)
+  // 切出后插到目标父项块末尾（顶级 = 保留区之前）
+  const remaining = source.slice(0, from.line).concat(source.slice(blockEnd));
+  const rscan = scanLedgerTable(remaining);
+  if (rscan.issues.some((i) => i.severity === "error")) return fail("moveFailed", rscan.issues);
+  let at: number;
+  if (newParentPath.length === 0) {
+    at = rscan.regionEnd;
+    while (at > 0 && !remaining[at - 1].trim()) at--;
+  } else {
+    const rvalid = rscan.rows.filter((r) => r.valid && !!r.title);
+    const parent = rvalid.find(
+      (r) => pathKey(r.parentPath.concat(r.title)) === pathKey(newParentPath),
+    );
+    if (!parent) return fail("parentNotFound");
+    at = rscan.regionEnd;
+    for (const r of rvalid) {
+      if (r.line > parent.line && r.level <= parent.level) {
+        at = r.line;
+        break;
+      }
+    }
+    while (at > parent.line + 1 && !remaining[at - 1].trim()) at--;
+  }
+  const assembled = remaining.slice(0, at).concat(block, remaining.slice(at));
+
+  // Final canonical pass: sibling numbers after the cut/insert shift, the moved prefix is already correct
+  // 最终规范化：切/插后兄弟编号会变，新前缀已就位
+  const normalized = correctLedgerOutline(assembled);
+  if (normalized.error) return fail("moveFailed", normalized.issues, normalized.error);
+  if (normalized.issues.some((i) => i.severity === "error")) {
+    return fail("moveFailed", normalized.issues);
+  }
+  const finalScan = scanLedgerTable(normalized.lines);
+  // The full path changes with the parent: look the moved row up under its NEW path
+  // 完整路径随父项变化：按新路径定位被移动的行
+  const newFromKey = pathKey(newParentPath.concat(from.title));
+  const moved = finalScan.rows.find(
+    (r) => r.valid && !!r.title && pathKey(r.parentPath.concat(r.title)) === newFromKey,
+  );
+  if (!moved) return fail("moveFailed", finalScan.issues);
+  return { lines: normalized.lines, headingLine: moved.line };
+}
+
 // ---------- Ledger inheritance and overrides ----------
 // ---------- 台账继承与覆写 ----------
 
@@ -2513,6 +2702,111 @@ export function buildWorkRecords(days: JournalDay[]): Map<string, WorkRecord[]> 
   return map;
 }
 
+// ---------- Work hours (per-day manual fill-in) ----------
+// ---------- 工时（按天手工填报） ----------
+
+/**
+ * Work-hour token at the end of a content line: content + one whitespace + `<number>h` (or `小时`),
+ * case-insensitive, optional spaces between number and unit, optional trailing sentence punctuation.
+ * A token not at the line end (e.g. "2h of work later") is ignored, and the token must be separated
+ * from the preceding content by whitespace (full-width space included) - "方案2.5h" without the space
+ * is plain text, not an hour entry. Accepted range is 0-24 hours per line; out-of-range or malformed
+ * values are ignored (no hours recorded), so a typo never inflates the heatmap. Marker lines
+ * (`完成` / `done`) are unaffected: status derivation and this parser are independent.
+ *
+ * 内容行尾的工时 token：内容 + 一个空白 + `<数字>h`（或 `小时`），大小写不敏感，数字与单位
+ * 之间可有空格，行尾可带句末标点。不在行尾（如"2h 后再说"）不认；token 前必须有空白分隔
+ * （含全角空格）——"方案2.5h"不加空格按正文处理，不算工时。单行接受 0–24 小时；越界或格式
+ * 错误一律忽略（不记工时），避免手误放大热力图。标记行（`完成` / `done`）不受影响：
+ * 状态推导与本解析器互不依赖。
+ */
+export function parseWorkHours(text: string): number | undefined {
+  const m = /(?:^|\s)(\d+(?:\.\d+)?)\s*(?:h|小时)\s*[。．.,，!！?？;；:：~～…]*$/i.exec(
+    text.trim(),
+  );
+  if (!m) return undefined;
+  const hours = Number(m[1]);
+  if (!Number.isFinite(hours) || hours < 0 || hours > 24) return undefined;
+  return hours;
+}
+
+/**
+ * Work-hour intensity level for the heatmap: five equal steps of the daily target
+ * (<25% -> 1, 25-50% -> 2, 50-75% -> 3, 75-100% -> 4, >=100% -> 5).
+ * Boundary values belong to the higher level (25% -> 2, 50% -> 3, 75% -> 4, 100% -> 5).
+ * Non-finite hours or a non-positive target fall back to the lowest level; callers handle an
+ * explicit 0h separately (it is a "filled zero" state, not an intensity level).
+ *
+ * 工时热力的强度档：按每日目标五等分（<25% → 1、25–50% → 2、50–75% → 3、
+ * 75–100% → 4、≥100% → 5）。边界值归入更高档（25% → 2、50% → 3、75% → 4、100% → 5）。
+ * 工时非有限数或目标非正时回落最低档；显式 0h 由调用方单独处理（它是"填了 0"的状态，
+ * 不是强度档）。
+ */
+export function workHourLevel(hours: number, dailyHours: number): 1 | 2 | 3 | 4 | 5 {
+  if (!Number.isFinite(hours) || !(dailyHours > 0)) return 1;
+  const ratio = hours / dailyHours;
+  if (ratio >= 1) return 5;
+  if (ratio >= 0.75) return 4;
+  if (ratio >= 0.5) return 3;
+  if (ratio >= 0.25) return 2;
+  return 1;
+}
+
+/**
+ * Per-day work hours grouped by pathKey: every content line's trailing hour token is summed per
+ * item/day. Lines without a token contribute nothing; the map only contains keys/days with at least
+ * one parsed token. Same collection walk as buildWorkRecords (non-empty content rows only).
+ *
+ * 按 pathKey 分组的按天工时：每条内容行的行尾工时 token 按 工作项/日 求和。无 token 的行不
+ * 贡献；映射只含至少解析出一个 token 的 键/日。收集遍历与 buildWorkRecords 相同（仅非空内容行）。
+ */
+export function buildWorkHours(days: JournalDay[]): Map<string, Map<number, number>> {
+  const map = new Map<string, Map<number, number>>();
+  const visit = (node: JournalItemNode, day: number) => {
+    for (const c of node.content) {
+      if (!c.trim()) continue;
+      const hours = parseWorkHours(c);
+      if (hours === undefined) continue;
+      const key = pathKey(node.path);
+      let byDay = map.get(key);
+      if (!byDay) {
+        byDay = new Map();
+        map.set(key, byDay);
+      }
+      byDay.set(day, (byDay.get(day) ?? 0) + hours);
+    }
+    for (const ch of node.children) visit(ch, day);
+  };
+  for (const d of days) for (const it of d.items) visit(it, d.day);
+  return map;
+}
+
+/**
+ * Attach per-day hours to Gantt rows and roll child hours up into their parents: a row's heat =
+ * its own hours + every direct child's heat (each child's heat already contains its own descendants,
+ * so this is the "self + direct children" rule applied level by level). Rows are DFS pre-order
+ * (ancestors first); walking in reverse guarantees children are complete before their parent is
+ * summed. Returns new row objects (the input rows are not mutated).
+ *
+ * 把按天工时挂到甘特行，并逐级向上汇总：一行的热力 = 自身工时 + 每个直接子项的热力
+ * （子项热力已含其后代，故等价于"自身 + 直接子项"规则逐级应用）。行序为 DFS 先序
+ * （祖先在前）；倒序行走保证子项先汇总完、父项后加。返回新行对象（不改动入参行）。
+ */
+export function attachWorkHours(rows: readonly GanttRow[], days: JournalDay[]): GanttRow[] {
+  const own = buildWorkHours(days);
+  const total = new Map<string, Map<number, number>>();
+  for (const r of rows) total.set(r.key, new Map<number, number>(own.get(r.key) ?? []));
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const r = rows[i];
+    if (r.depth === 0) continue;
+    const parent = total.get(pathKey(r.path.slice(0, -1)));
+    const mine = total.get(r.key);
+    if (!parent || !mine) continue;
+    for (const [day, hours] of mine) parent.set(day, (parent.get(day) ?? 0) + hours);
+  }
+  return rows.map((r) => ({ ...r, hoursByDay: total.get(r.key) ?? new Map<number, number>() }));
+}
+
 /**
  * status marker-word table (single source of truth: the word-table constant and the derivation logic share one source -
  * stripMarkerText's whole-line matching and the editor's status-word completion candidates/consequence annotations
@@ -2915,6 +3209,57 @@ export function upsertDayEntry(
   // 最后一条新插标题 = 目标标题
   const cursorLine = insertAt + add.length - 1;
   return { lines: out, cursorLine, cursorCh: out[cursorLine].length };
+}
+
+export interface InsertedContentLine {
+  /**
+   * New line array (the input array is never mutated)
+   *
+   * 新行数组（绝不原地修改输入）
+   */
+  lines: string[];
+  /**
+   * Final line index of the content line (inserted, replaced, or the already-present duplicate)
+   *
+   * 内容行的最终行号（新插、替换，或已存在同文的原行）
+   */
+  line: number;
+}
+
+/**
+ * Inserts a content line directly after the cursor line returned by upsertDayEntry (click-to-insert
+ * paths return the target heading line or the last content line under it). Rules:
+ * - the cursor line already equals the content text -> no change (double-click dedupe);
+ * - the cursor line is an empty list bullet (`-` / `- `) -> replace it instead of stacking a
+ *   second bullet;
+ * - otherwise insert after the cursor line (before any child heading/blank separator that follows).
+ * Pure: returns a new array, never mutates the input; out-of-range cursor or blank content -> null.
+ *
+ * 在 upsertDayEntry 返回的光标行后插入内容行（点击补行路径返回目标标题行或
+ * 其最后一条内容行）。规则：
+ * - 光标行已等于内容文本 → 零变化（连点去重）；
+ * - 光标行是空列表项（`-` / `- `）→ 替换它，不再叠第二条；
+ * - 其余插在光标行之后（位于后续子标题/空行分隔之前）。
+ * 纯函数：返回新数组，不原地修改；光标越界或内容为空 → null。
+ */
+export function insertContentLineAfter(
+  lines: string[],
+  cursorLine: number,
+  contentLine: string,
+): InsertedContentLine | null {
+  if (!Number.isInteger(cursorLine) || cursorLine < 0 || cursorLine >= lines.length) return null;
+  const text = contentLine.trim();
+  if (!text) return null;
+  const current = (lines[cursorLine] ?? "").trim();
+  if (current === text) return { lines, line: cursorLine };
+  if (current === "-" || current === "- ") {
+    const replaced = [...lines];
+    replaced[cursorLine] = contentLine;
+    return { lines: replaced, line: cursorLine };
+  }
+  const inserted = [...lines];
+  inserted.splice(cursorLine + 1, 0, contentLine);
+  return { lines: inserted, line: cursorLine + 1 };
 }
 
 // ---------- Weekly note maintenance pass (bare-shell cleanup + ledger-order sorting) ----------
@@ -3760,6 +4105,15 @@ export interface GanttRow {
    * 出现过的日（升序；含裸打卡）
    */
   touchDays: number[];
+  /**
+   * Per-day work hours (own + every descendant rolled up level by level, i.e. the "self + direct
+   * children" rule applied bottom-up); attached by attachWorkHours / readGanttRows. Rows coming
+   * straight from mergeLedgerJournal have no such field.
+   *
+   * 按天工时（自身 + 全部后代逐级汇总，即"自身 + 直接子项"规则自底向上应用）；
+   * 由 attachWorkHours / readGanttRows 挂上。直接来自 mergeLedgerJournal 的行没有该字段。
+   */
+  hoursByDay?: ReadonlyMap<number, number>;
   ledgerFile: string;
   ledgerLine: number;
   /**
@@ -3768,6 +4122,32 @@ export interface GanttRow {
    * 本项声明字段（编辑弹窗预填；展示值带继承，与它区分）
    */
   fields: LedgerFields;
+}
+
+/**
+ * Keys kept by the "hide completed" filter, with the tree intact:
+ * - a row whose own status is not completed is kept;
+ * - ancestors of every kept row are kept too (so a completed parent of an active child stays
+ *   as the ancestor chain);
+ * - a completed row with no non-completed descendant is dropped together with its completed-only
+ *   subtree.
+ * Rows are DFS pre-order (ancestors before descendants), the same order readGanttRows produces;
+ * pathKey supplies the ancestor keys.
+ *
+ * 「隐藏已完成」过滤保留的键集合（保树完整）：
+ * - 自身状态非已完成的行保留；
+ * - 每个保留行的祖先也保留（已完成父项若有未完成子项，作为祖先链留下）；
+ * - 已完成且没有未完成后代的行，连同其纯已完成子树一起隐藏。
+ * 行序为 DFS 先序（祖先在前，后代在后，与 readGanttRows 同序）；祖先键经 pathKey 取得。
+ */
+export function keepKeysHidingCompleted(rows: readonly GanttRow[]): Set<string> {
+  const kept = new Set<string>();
+  for (const r of rows) {
+    if (r.status === "已完成") continue;
+    kept.add(r.key);
+    for (let d = 0; d < r.depth; d++) kept.add(pathKey(r.path.slice(0, d + 1)));
+  }
+  return kept;
 }
 
 /**
@@ -4087,6 +4467,196 @@ export function renameTitleInJournal(
     stack.push({ hashes, title });
   }
   return { body: lines.join("\n"), count };
+}
+
+// ---------- Reparent sync (relocate heading blocks by parent-chain path) ----------
+// ---------- 改上级同步（按父链路径搬迁标题块） ----------
+
+export interface JournalReparentResult {
+  body: string;
+  /**
+   * Number of heading blocks moved (0 = no match, body returned verbatim)
+   *
+   * 搬迁的标题块数（0 = 无命中，body 原样返回）
+   */
+  count: number;
+  error?: "headingLevelOutOfRange";
+  /**
+   * 0-based offending line when error is set
+   *
+   * 出错时的 0 基行号
+   */
+  line?: number;
+}
+
+/**
+ * Migrate every occurrence of a work-item subtree in one weekly note from its old parent chain to a new
+ * one (pure). Each day section is handled independently:
+ * - a heading block = the matched heading through the next heading at the same or a shallower level
+ *   (descendants and content lines travel together);
+ * - the block is cut out and re-inserted at the end of the deepest existing prefix of the new parent
+ *   chain in that day; missing ancestor headings are inserted first (full chain at the day end when no
+ *   prefix exists);
+ * - every heading in the block shifts by the level delta, so descendant paths follow naturally;
+ * - content lines, other branches and untouched days stay byte-for-byte; no match -> original body.
+ * Moving to the current parent is a no-op. A heading that would leave the 3-6 hash range reports
+ * `headingLevelOutOfRange` and leaves the body untouched (ledger validation normally prevents this).
+ *
+ * 把一条周记中某工作项子树的所有出现从旧父链迁到新父链（纯函数）。每天独立处理：
+ * - 标题块 = 命中的标题行起，至下一个同级/更浅标题（后代与内容行整体随行）；
+ * - 整块切出后插到当天「新父链最长已存在前缀」的末尾；缺的祖先标题先补（完全不存在则补在当天末尾）；
+ * - 块内所有标题按层级差增减 `#`，后代路径自然跟随；
+ * - 内容行、其他分支、未命中的日子逐字节保留；无命中 → 原文返回。
+ * 移到当前父项 = 无操作。增减后超出 3~6 个 `#` 时报 `headingLevelOutOfRange` 且原文不动
+ * （正常由台账侧层级校验拦住）。
+ */
+export function reparentSubtreeInJournal(
+  body: string,
+  monday: number,
+  fromPath: string[],
+  toParentPath: string[],
+): JournalReparentResult {
+  if (!fromPath.length) return { body, count: 0 };
+  if (pathKey(fromPath.slice(0, -1)) === pathKey(toParentPath)) return { body, count: 0 };
+  const lines = body.split(/\r?\n/);
+  // Day ranges: a `##` resolving to a date opens one; any `#`/`##` closes it
+  // 日小节范围：解析出日期的 `##` 开启，任何 `#`/`##` 关闭
+  const ranges: Array<{ start: number; end: number }> = [];
+  let open: { start: number; end: number } | null = null;
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^(#{1,2})\s+(.*)$/.exec(lines[i]);
+    if (!m) continue;
+    if (open) {
+      open.end = i;
+      ranges.push(open);
+      open = null;
+    }
+    if (m[1].length === 2 && resolveDayHeading(monday, m[2].trim()) !== null) {
+      open = { start: i, end: lines.length };
+    }
+  }
+  if (open) ranges.push(open);
+
+  let count = 0;
+  // Back to front: modifying a later range never invalidates an earlier range's indexes
+  // 从后往前：改后面的小节不会让前面的索引失效
+  for (let ri = ranges.length - 1; ri >= 0; ri--) {
+    const range = ranges[ri];
+    const day = lines.slice(range.start, range.end);
+    const res = reparentInJournalDay(day, monday, fromPath, toParentPath);
+    if (res.error) {
+      return { body, count, error: res.error, line: range.start + (res.line ?? 0) };
+    }
+    if (res.count) {
+      lines.splice(range.start, range.end - range.start, ...res.lines);
+      count += res.count;
+    }
+  }
+  return count ? { body: lines.join("\n"), count } : { body, count: 0 };
+}
+
+/** One day section of reparentSubtreeInJournal (linear stack semantics shared with scanJournalHeads) */
+/** reparentSubtreeInJournal 的单日小节（与 scanJournalHeads 同一套栈语义） */
+function reparentInJournalDay(
+  lines: string[],
+  monday: number,
+  fromPath: string[],
+  toParentPath: string[],
+): { lines: string[]; count: number; error?: "headingLevelOutOfRange"; line?: number } {
+  const fromKey = pathKey(fromPath);
+  let count = 0;
+  for (;;) {
+    const heads = scanJournalHeads(lines, monday);
+    // Bottom-up: the last remaining occurrence keeps earlier indexes stable
+    // 自下而上：最后一条未处理的出现，前面的索引保持有效
+    let hit: JournalHead | null = null;
+    for (let i = heads.length - 1; i >= 0; i--) {
+      if (pathKey(heads[i].path) === fromKey) {
+        hit = heads[i];
+        break;
+      }
+    }
+    if (!hit) break;
+    const start = hit.line;
+    const level = hit.level;
+    let end = lines.length;
+    for (let i = start + 1; i < lines.length; i++) {
+      const m = /^(#{1,6})\s+/.exec(lines[i]);
+      if (m && m[1].length - 2 <= level) {
+        end = i;
+        break;
+      }
+    }
+    const block = lines.slice(start, end);
+    const delta = toParentPath.length + 1 - level;
+    if (delta !== 0) {
+      for (let i = 0; i < block.length; i++) {
+        const m = /^(#{3,6})(\s+.*)$/.exec(block[i]);
+        if (!m) continue;
+        const hashes = m[1].length + delta;
+        if (hashes < 3 || hashes > 6) {
+          return { lines, count, error: "headingLevelOutOfRange", line: start + i };
+        }
+        block[i] = "#".repeat(hashes) + m[2];
+      }
+    }
+    lines.splice(start, end - start);
+    const ins = reparentInsertionPoint(lines, monday, toParentPath);
+    lines.splice(ins.at, 0, ...ins.prefix, ...block);
+    count++;
+  }
+  return { lines, count };
+}
+
+/**
+ * Insertion point for a migrated block in one day: the end of the deepest existing prefix of the target
+ * parent chain (day end when no prefix exists), plus the missing ancestor headings at their levels.
+ *
+ * 单日内迁移块的插入点：目标父链「最长已存在前缀」的末尾（完全不存在 = 当天末尾），
+ * 以及需要补写的缺失祖先标题（按各自层级）。
+ */
+function reparentInsertionPoint(
+  lines: string[],
+  monday: number,
+  toParentPath: string[],
+): { at: number; prefix: string[] } {
+  let dayEnd = lines.length;
+  while (dayEnd > 0 && !lines[dayEnd - 1].trim()) dayEnd--;
+  if (!toParentPath.length) return { at: dayEnd, prefix: [] };
+  const heads = scanJournalHeads(lines, monday);
+  let best: JournalHead | null = null;
+  for (const h of heads) {
+    if (h.path.length > toParentPath.length) continue;
+    let prefixMatch = true;
+    for (let i = 0; i < h.path.length; i++) {
+      if (h.path[i] !== toParentPath[i]) {
+        prefixMatch = false;
+        break;
+      }
+    }
+    if (!prefixMatch) continue;
+    if (!best || h.path.length >= best.path.length) best = h;
+  }
+  if (!best) {
+    return {
+      at: dayEnd,
+      prefix: toParentPath.map((title, i) => `${"#".repeat(i + 3)} ${title}`),
+    };
+  }
+  const parentLevel = best.path.length;
+  let at = lines.length;
+  for (let i = best.line + 1; i < lines.length; i++) {
+    const m = /^(#{1,6})\s+/.exec(lines[i]);
+    if (m && m[1].length - 2 <= parentLevel) {
+      at = i;
+      break;
+    }
+  }
+  while (at > best.line + 1 && !lines[at - 1].trim()) at--;
+  const prefix = toParentPath
+    .slice(parentLevel)
+    .map((title, i) => `${"#".repeat(parentLevel + i + 3)} ${title}`);
+  return { at, prefix };
 }
 
 // ---------- Summaries and weekly-report text ----------

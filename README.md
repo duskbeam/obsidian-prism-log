@@ -11,8 +11,8 @@ All data stays in your own vault as plain Markdown files, under the scope folder
 | Area | What it does |
 |---|---|
 | **Ledger** | One row per work item in a Markdown table; columns are fields, holding the project, roles, type and plan dates. Hierarchy is stored in a required, plugin-maintained Outline Number column (`1`, `1.1`, `1.2.3`); the prefix gives parent and level, while row order gives sibling order. Project, roles and type inherit along the parent chain and are overridden when a row declares its own value; plan dates never inherit. Names only need to be unique within the same parent. Every field except the outline number and work item name is optional. |
-| **Work item dialog** | Create or edit a work item with title, parent, project, type, roles, plan start and plan end. Duplicate names under the same parent are rejected. Saving writes to the ledger and opens it at the row. Roles are picked from the vocabulary as checkboxes, with free typing as a fallback. |
-| **Gantt chart** | Work items as a collapsible ledger tree with one indentation step per level. Bars colored by status (Not Started, In Progress, Blocked, Done); three swappable plan/actual display schemes (Milestone diamond, Dual-track, Plan background band); today line, weekend shading, week/month ticks, sticky header, draggable work-item column width, role filter, locate-today, date-column hover highlight, and drag to reorder within a level (the ledger follows). Click a row title to edit the item, or a date cell to open that week's journal at the matching day with the editor focused. |
+| **Work item dialog** | Create or edit a work item with title, parent, project, type, roles, plan start and plan end. Duplicate names under the same parent are rejected. Saving writes to the ledger and opens it at the row. The parent can also be changed for an existing item: the whole subtree moves to the end of the new parent's children, and heading levels and parent chains in existing weekly journals are migrated with it (this version migrates all history). Roles are picked from the vocabulary as checkboxes, with free typing as a fallback. |
+| **Gantt chart** | Work items as a collapsible ledger tree with one indentation step per level. Bars colored by status (Not Started, In Progress, Blocked, Done); four swappable plan/actual display schemes (Milestone diamond, Dual-track, Plan background band, Work-hour heatmap); today line, weekend shading, week/month ticks, sticky header, draggable work-item column width, role filter, locate-today, date-column hover highlight, and drag to reorder within a level (the ledger follows). The Work-hour heatmap colors one cell per day by that day's recorded hours ÷ the daily target in five equal intensity steps (setting, default 8h) and keeps only a thin span baseline instead of a solid bar; parent rows show self + direct children. Click a row title to edit the item, or a date cell to open that week's journal at the matching day with the editor focused. A hover action on each row marks it done or reopens it by writing today's marker into the journal; the **Hide completed** toolbar checkbox filters finished rows and finished-only subtrees while keeping ancestors of active items. |
 | **Work log** | Journal entries merged per work item, with project/type/roles/status/plan-end chips appearing only once in the group header and days in ascending order. Search by title or content, filter by date range, project, roles or status, and click the group header or a day entry to jump back to the exact journal position. |
 | **Weekly / monthly report** | Pick a week or month, page through periods, and read a project → role → status aggregation with status recomputed as of the period end. Entries carry their outline numbers in an aligned column, with the text column flush; items with no project or no role are grouped under **Uncategorized**. Copy as Markdown with one click, or export the report as a Markdown file into the `Reports/` (`周报/` in Chinese) subfolder of the scope folder. |
 | **Due-date reminders** | Scan plan end dates plus derived status. Overdue and due-today items always remind; upcoming items follow a configurable lead time. Notices and a status-bar badge; at most one reminder per item per day. Done items are exempt; blocked items are flagged. |
@@ -65,7 +65,7 @@ npm run build
 
 ### Quick start
 
-1. Install and enable the plugin. On first load Prism Log creates only the scope folder (default `Prism Log/`) and its config file; the ledger is created when the first work item is saved.
+1. Install and enable the plugin. On first enable with no data files yet, Prism Log opens a welcome dialog: choose the data file language, and it creates the scope folder (default `Prism Log/`), the config file and the ledger. Existing data files are never renamed or converted. The guide can be reopened later from the command palette (**Open welcome guide**) or the settings page.
 2. Run **New work item** from the command palette and fill in the title. Project, type, roles and plan dates can be left empty.
 3. Write this week's journal. Use **Jump to today's section** to create the current week's file and today's day heading, or create `YYYYMMDD-YYYYMMDD.md` in the scope folder yourself. Add `###` work-item headings and `-` bullet entries underneath.
 4. Open the Gantt chart from the left ribbon icon. The work log and weekly/monthly report views open from the command palette (**Open work log view**, **Open weekly report view**), and all three views can also be opened through the URI `obsidian://prism-log?view=gantt`, `?view=log`, `?view=report`.
@@ -176,6 +176,7 @@ Three rules are enough to read a journal:
 1. A `##` heading carrying a date is a day heading. `20261109 (Monday)` and `20261109（星期一）` both work, as do common variants such as `2026-11-11`, `11-11`, `11/09` and weekday-only headings.
 2. A `###` to `######` heading is a work item. Its level is the heading level; its parent is the nearest shallower work-item heading above it on the same day.
 3. Bullet lines under a work-item heading are its records; `*` and `+` markers and indentation are tolerated. Everything else is same-day prose.
+4. A record may end with a work-hour token: one whitespace, then `2.5h` or `2.5小时` (case-insensitive, optional spaces before the unit, optional trailing punctuation). The value is that item's hours for that day; several lines on the same day are summed. A token in the middle of a sentence, or written without the separating whitespace (`方案2.5h`), is plain text. Tokens accept 0–24 hours per line; anything outside that range is ignored.
 
 ### Status derivation
 
@@ -186,6 +187,17 @@ Status is never stored; it is recomputed from the journal records.
 - A content line that is exactly `blocked` (Chinese `阻塞` also accepted) marks it **Blocked**.
 - List markers and trailing punctuation are ignored. The last record in chronological order wins: a normal record written after Done reopens the item, and one written after Blocked lifts the block.
 - A marker word inside a longer sentence does not count, and an empty bullet is not a record.
+- Work-hour tokens do not affect status derivation. A line such as `done 2h` is not a marker (the whole line must be exactly the marker word), and an hour-only line written after Done reopens the item like any other plain record.
+
+### Work hours
+
+Work-hour entries stay in the weekly journal - the same single source of truth as status. The Gantt **Work-hour heatmap** scheme reads them and colors one cell per day:
+
+- Cell intensity = that day's hours ÷ the daily target. Five equal steps: under 25%, 25–50%, 50–75%, 75–100%, and at/over the target (accent color at 20/40/60/80/100%); values above the target are capped visually while the tooltip still shows the real number and percentage.
+- Days with no records stay blank. Days that were touched (a heading, a check-in, a status marker) but have no hour token get a 10% neutral gray cell, so "not filled in" is not confused with "no work". An explicit `0h` shares that neutral cell; its tooltip still says 0h.
+- A parent row shows its own hours plus its direct children's hours; because each child already includes its own descendants, the rule applies level by level.
+- The daily target is a setting (default 8 hours; clamped to 1–24). Only the heatmap scheme uses it; the other three schemes are unchanged.
+- Hover any cell for the date, hours, target and percentage.
 
 ### Bilingual data
 
@@ -193,6 +205,7 @@ The parser accepts both languages and normalizes them to the same values, while 
 
 - Ledger headers accept `Outline Number` / `Work Item` / `Project` / `Roles` / `Type` / `Plan Start` / `Plan End` and the Chinese equivalents `层级编号` / `工作项` / `项目` / `角色` / `类型` / `计划开始` / `计划结束`, case-insensitively.
 - Status words accept `done` / `closed` / `blocked` and `完成` / `办结` / `阻塞`.
+- Work-hour tokens accept `h` and `小时` (for example `2.5h` / `2.5小时`).
 - Day headings accept English weekday names and Chinese weekday suffixes.
 - The config vocabulary section accepts `## Roles` with `Name` / `Description` and `## 角色` with `名称` / `说明`.
 - Existing Chinese headers need no renaming: every write-back preserves the file's own dialect.
@@ -213,13 +226,13 @@ npm test        # full test suite
 
 ### Project layout
 
-- Code size: 39 files (src 18 + tests 13 + .debug 6 + styles.css + esbuild.mjs), plus 12 sample data files under `tests/fixtures/` that the tests read.
+- Code size: 42 files (src 20 + tests 14 + .debug 6 + styles.css + esbuild.mjs), plus 12 sample data files under `tests/fixtures/` that the tests read.
 - `src/` holds the plugin source and `tests/` the tests. `.debug/` holds development-time scripts that are not distributed with the plugin build: its `.mjs` scripts require Obsidian to be started with `--remote-debugging-port=8123` and act on the first Obsidian window found on that port, whichever vault it has open; its `.ps1` scripts are Windows-only desktop helpers (focusing the window, mouse clicks, key strokes, screen capture).
 - The modules provided by the host and kept external are `obsidian`, `@codemirror/state` and `@codemirror/view`; `main.js` bundles no third-party code.
 
 ## Supported versions
 
-- Current version: **0.2.0**.
+- Current version: **0.3.0**.
 - Minimum Obsidian version: **1.8.7**, as declared by `minAppVersion` in `manifest.json`. The plugin uses `getLanguage` for host-language detection, which first appeared in 1.8.7 (`removeCommand`, used on startup, requires 1.7.2).
 - Desktop only: the manifest sets `isDesktopOnly: true`.
 - Interface-language auto-detection uses the host language API when available; on older hosts it falls back to English. English or Chinese can always be chosen manually in settings.

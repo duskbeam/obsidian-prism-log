@@ -8,10 +8,12 @@ import {
   addRole,
   aggregateReport,
   applyShellCleanup,
+  attachWorkHours,
   batchRemoveRole,
   batchRenameRole,
   batchReplaceRole,
   buildReportText,
+  buildWorkHours,
   buildWorkRecords,
   collectDueReminders,
   collectLogRefs,
@@ -26,10 +28,13 @@ import {
   firstParagraphSummary,
   formatDayLabel,
   formatLedgerItem,
+  insertContentLineAfter,
   isoWeekLabel,
+  keepKeysHidingCompleted,
   maintenancePass,
   mergeLedgerJournal,
   monthRangeFromLabel,
+  moveLedgerSubtree,
   normalizeRoles,
   parseConfigRoles,
   parseDay,
@@ -39,6 +44,7 @@ import {
   parseLedgerDetailed,
   parseRemindLeadDays,
   parseWeekFileName,
+  parseWorkHours,
   pathKey,
   pruneRemindState,
   removeRole,
@@ -47,6 +53,7 @@ import {
   renameRoleInConfig,
   renameTitleInJournal,
   reorderLedgerRows,
+  reparentSubtreeInJournal,
   resolveDayHeading,
   resolveLedger,
   scanJournalDaySections,
@@ -61,6 +68,8 @@ import {
   weekNoteHeader,
   weekRangeFromLabel,
   weekStartDay,
+  workHourLevel,
+  type GanttRow,
   type RemindState,
 } from "../src/model.ts";
 
@@ -3268,4 +3277,510 @@ test("make sorting idempotent: the second pass returns changed=false byte-identi
   const r2 = sortDaySection(r1.lines, MON, parseDay("2026-11-09"), order);
   assert.equal(r2.changed, false);
   assert.deepEqual(r2.lines, r1.lines);
+});
+
+// ---------- Gantt hide-completed filter + status-line insertion ----------
+// ---------- 甘特隐藏已完成过滤 + 状态行插入 ----------
+
+function ganttRow(path: string[], status: GanttRow["status"]): GanttRow {
+  return {
+    key: pathKey(path),
+    path,
+    title: path[path.length - 1],
+    depth: path.length - 1,
+    project: "",
+    roles: [],
+    type: "",
+    status,
+    weeks: [],
+    touchDays: [],
+    ledgerFile: "Ledger.md",
+    ledgerLine: 1,
+    fields: { roles: [] },
+  };
+}
+
+test("hide completed: active rows kept; completed leaf hidden; completed parent of an active child kept; completed-only subtree hidden", () => {
+  const rows = [
+    ganttRow(["A"], "进行中"),
+    ganttRow(["A", "A1"], "已完成"),
+    ganttRow(["A", "A2"], "进行中"),
+    ganttRow(["B"], "已完成"),
+    ganttRow(["B", "B1"], "已完成"),
+    ganttRow(["C"], "已完成"),
+    ganttRow(["C", "C1"], "未开始"),
+  ];
+  const kept = keepKeysHidingCompleted(rows);
+  // A1 hidden (completed leaf); A stays as ancestor of A and A2; B/B1 both hidden (completed-only
+  // subtree); C stays as the ancestor chain of active C1.
+  // A1 隐藏（已完成叶子）；A 因自身与 A2 活跃保留；B/B1 纯已完成子树整体隐藏；
+  // C 作为活跃 C1 的祖先链保留。
+  assert.deepEqual(
+    [...kept].sort(),
+    [
+      pathKey(["A"]),
+      pathKey(["A", "A2"]),
+      pathKey(["C"]),
+      pathKey(["C", "C1"]),
+    ].sort(),
+  );
+});
+
+test("hide completed: all-active keeps every key; all-completed keeps none", () => {
+  const active = [ganttRow(["A"], "进行中"), ganttRow(["A", "A1"], "未开始")];
+  assert.equal(keepKeysHidingCompleted(active).size, 2);
+  const done = [ganttRow(["B"], "已完成"), ganttRow(["B", "B1"], "已完成")];
+  assert.equal(keepKeysHidingCompleted(done).size, 0);
+});
+
+test("insertContentLineAfter: inserts after the cursor line, dedupes identical text, replaces an empty bullet, never mutates the input", () => {
+  const lines = ["# W46", "", "## 20261109（星期一）", "### 甲", "- 旧记录"];
+  const r = insertContentLineAfter(lines, 4, "- 完成");
+  assert.equal(r?.line, 5);
+  assert.deepEqual(r?.lines, [
+    "# W46",
+    "",
+    "## 20261109（星期一）",
+    "### 甲",
+    "- 旧记录",
+    "- 完成",
+  ]);
+  // Input array untouched
+  // 输入数组未被原地修改
+  assert.deepEqual(lines, ["# W46", "", "## 20261109（星期一）", "### 甲", "- 旧记录"]);
+
+  // Identical text already at the cursor -> zero change
+  // 光标行已有同文 -> 零变化
+  const dup = insertContentLineAfter(["- 完成"], 0, "- 完成");
+  assert.equal(dup?.line, 0);
+  assert.deepEqual(dup?.lines, ["- 完成"]);
+
+  // Empty list bullet at the cursor -> replace rather than stack another bullet
+  // 光标行是空列表项 -> 替换而不是再叠一条
+  const replaced = insertContentLineAfter(["### 甲", "- "], 1, "- 完成");
+  assert.equal(replaced?.line, 1);
+  assert.deepEqual(replaced?.lines, ["### 甲", "- 完成"]);
+
+  // Out-of-range cursor / blank content -> null
+  // 光标越界 / 内容为空 -> null
+  assert.equal(insertContentLineAfter(["- 旧"], 1, "- 完成"), null);
+  assert.equal(insertContentLineAfter(["- 旧"], -1, "- 完成"), null);
+  assert.equal(insertContentLineAfter(["- 旧"], 0, "   "), null);
+});
+
+// ---------- Work hours (per-day fill-in, fourth Gantt scheme) ----------
+// ---------- 工时（按天填报，甘特第四方案） ----------
+
+test("work-hour token: trailing, space-separated, h/小时, accepted range 0-24", () => {
+  const cases: Array<[string, number | undefined]> = [
+    ["整理接口方案 2.5h", 2.5],
+    ["整理接口方案 2.5H", 2.5],
+    ["整理接口方案 2.5小时", 2.5],
+    ["整理接口方案 2h", 2],
+    ["整理接口方案 2.5 h", 2.5],
+    ["整理接口方案 2.5h。", 2.5],
+    ["整理接口方案 2.5h！", 2.5],
+    ["2.5h", 2.5],
+    ["整理接口方案　2.5h", 2.5],
+    ["整理接口方案 0h", 0],
+    ["整理接口方案 0.5h", 0.5],
+    ["整理接口方案 24h", 24],
+    ["整理接口方案 25h", undefined],
+    ["整理接口方案 -1h", undefined],
+    ["整理接口方案2.5h", undefined],
+    ["2.5h 后再说", undefined],
+    ["整理接口方案 2.5hours", undefined],
+    ["完成", undefined],
+    ["", undefined],
+  ];
+  for (const [text, expected] of cases) assert.equal(parseWorkHours(text), expected, text);
+});
+
+const HOURS_BODY = [
+  "# 20261109~20261115（2026W46）",
+  "",
+  "## 20261109（星期一）",
+  "### Project Alpha",
+  "#### 工作流F",
+  "- 设计接口 2.5h",
+  "- 评审 1.5h",
+  "##### Workstream D",
+  "- 子任务 2h",
+  "### Project Gamma",
+  "- 方案讨论 1h",
+  "",
+  "## 20261110（星期二）",
+  "### Project Alpha",
+  "#### 工作流F",
+  "- 联调 3h",
+  "- 完成",
+  "",
+  "## 20261111（星期三）",
+  "### Project Alpha",
+  "- 周会 1小时",
+].join("\n");
+
+function parseHoursWeek() {
+  return parseJournalWeek(
+    "Prism Log/20261109-20261115.md",
+    "20261109-20261115",
+    MON,
+    HOURS_BODY,
+    journalKeys(),
+  );
+}
+
+test("work hours: sum trailing tokens per item/day; token-less lines add nothing", () => {
+  const map = buildWorkHours(parseHoursWeek());
+  const wf = pathKey(["Project Alpha", "工作流F"]);
+  const wd = pathKey(["Project Alpha", "工作流F", "Workstream D"]);
+  const alpha = pathKey(["Project Alpha"]);
+  const gamma = pathKey(["Project Gamma"]);
+  assert.equal(map.get(wf)?.get(MON), 4);
+  assert.equal(map.get(wf)?.get(MON + 1), 3);
+  assert.equal(map.get(wd)?.get(MON), 2);
+  assert.equal(map.get(alpha)?.get(MON), undefined);
+  assert.equal(map.get(alpha)?.get(MON + 2), 1);
+  assert.equal(map.get(gamma)?.get(MON), 1);
+  assert.equal(map.has(pathKey(["Project Alpha", "Workstream E"])), false);
+});
+
+test("work hours roll up level by level: row = own + direct children (child heat already contains its subtree)", () => {
+  const days = parseHoursWeek();
+  const base = mergeLedgerJournal(ledgerItems(), days, parseDay("2026-11-11"));
+  const rows = attachWorkHours(base, days);
+  const find = (title: string) => rows.find((r) => r.title === title)!;
+  assert.equal(find("工作流F").hoursByDay?.get(MON), 6);
+  assert.equal(find("工作流F").hoursByDay?.get(MON + 1), 3);
+  assert.equal(find("Project Alpha").hoursByDay?.get(MON), 6);
+  assert.equal(find("Project Alpha").hoursByDay?.get(MON + 1), 3);
+  assert.equal(find("Project Alpha").hoursByDay?.get(MON + 2), 1);
+  assert.equal(find("Workstream D").hoursByDay?.get(MON), 2);
+  assert.equal(find("Project Gamma").hoursByDay?.get(MON), 1);
+  assert.equal(find("Workstream E").hoursByDay?.size, 0);
+  // Attachment returns new rows; merge output stays untouched
+  // 附加操作返回新行；合并输出保持不动
+  assert.equal(base.find((r) => r.title === "工作流F")?.hoursByDay, undefined);
+  assert.notEqual(rows, base);
+});
+
+test("work hours do not alter status derivation (marker words still decide)", () => {
+  const days = parseHoursWeek();
+  const rows = mergeLedgerJournal(ledgerItems(), days, parseDay("2026-11-11"));
+  const wf = rows.find((r) => r.title === "工作流F")!;
+  assert.equal(wf.status, "已完成");
+  assert.equal(wf.completedDay, MON + 1);
+  assert.equal(rows.find((r) => r.title === "Project Alpha")!.status, "进行中");
+});
+
+test("a plain hours line after 完成 still reopens (existing last-record-wins rule)", () => {
+  const body = [
+    "## 20261109（星期一）",
+    "### 项目丙",
+    "- 完成",
+    "- 收尾 1h",
+  ].join("\n");
+  const days = parseJournalWeek("f.md", "20261109-20261115", MON, body, new Set());
+  const records = buildWorkRecords(days).get(pathKey(["项目丙"]))!;
+  assert.equal(deriveStatus(records, MON).status, "进行中");
+  assert.equal(parseWorkHours("收尾 1h"), 1);
+});
+
+test("work-hour level: five equal steps; boundary values go to the higher level", () => {
+  // 8h target: 25% = 2h, 50% = 4h, 75% = 6h, 100% = 8h
+  // 8 小时目标：25% = 2h，50% = 4h，75% = 6h，100% = 8h
+  assert.equal(workHourLevel(0, 8), 1);
+  assert.equal(workHourLevel(1.99, 8), 1);
+  assert.equal(workHourLevel(2, 8), 2);
+  assert.equal(workHourLevel(3.99, 8), 2);
+  assert.equal(workHourLevel(4, 8), 3);
+  assert.equal(workHourLevel(5.99, 8), 3);
+  assert.equal(workHourLevel(6, 8), 4);
+  assert.equal(workHourLevel(7.99, 8), 4);
+  assert.equal(workHourLevel(8, 8), 5);
+  assert.equal(workHourLevel(12, 8), 5);
+  // A different target rescales the same boundaries
+  // 目标改为 4 小时时，同一组边界按比例重算
+  assert.equal(workHourLevel(1, 4), 2);
+  assert.equal(workHourLevel(2, 4), 3);
+  assert.equal(workHourLevel(3, 4), 4);
+  assert.equal(workHourLevel(4, 4), 5);
+  // Invalid inputs fall back to the lowest level
+  // 非法输入回落到最低档
+  assert.equal(workHourLevel(2, 0), 1);
+  assert.equal(workHourLevel(Number.NaN, 8), 1);
+});
+
+// ---------- 改上级：台账子树移动 ----------
+// ---------- Reparent: ledger subtree move ----------
+
+function ledgerShape(lines: string[]): Array<[string, string, string]> {
+  return parseLedger("f", lines.join("\n")).map((i) => [
+    i.title,
+    i.outline,
+    i.parentPath.join("/"),
+  ]);
+}
+
+test("moveLedgerSubtree: a leaf becomes the last child of another parent, fields and reserved region intact", () => {
+  const lines = LEDGER_BODY.split("\n");
+  const r = moveLedgerSubtree(lines, ["Project Beta"], ["Project Alpha"]);
+  assert.equal(r.error, undefined);
+  assert.deepEqual(ledgerShape(r.lines), [
+    ["Project Gamma", "1", ""],
+    ["Project Alpha", "2", ""],
+    ["工作流F", "2.1", "Project Alpha"],
+    ["Workstream D", "2.1.1", "Project Alpha/工作流F"],
+    ["Workstream E", "2.2", "Project Alpha"],
+    ["Project Beta", "2.3", "Project Alpha"],
+    ["Workstream F", "3", ""],
+  ]);
+  const beta = parseLedger("f", r.lines.join("\n")).find((i) => i.title === "Project Beta")!;
+  assert.equal(beta.fields.project, "项目A");
+  assert.deepEqual(beta.fields.roles, []);
+  assert.equal(beta.fields.type, "专项型");
+  assert.equal(beta.fields.planEndDay, parseDay("2026-11-30"));
+  assert.equal(r.headingLine, findLedgerItem(r.lines, ["Project Alpha"], "Project Beta"));
+  // Reserved region is byte-for-byte identical
+  // 保留区逐字节一致
+  assert.deepEqual(r.lines.slice(r.lines.indexOf("## 保留区")), lines.slice(lines.indexOf("## 保留区")));
+});
+
+test("moveLedgerSubtree: moving a subtree to the top level carries descendants and renumbers them", () => {
+  const lines = LEDGER_BODY.split("\n");
+  const r = moveLedgerSubtree(lines, ["Project Alpha", "工作流F"], []);
+  assert.equal(r.error, undefined);
+  assert.deepEqual(ledgerShape(r.lines), [
+    ["Project Gamma", "1", ""],
+    ["Project Alpha", "2", ""],
+    ["Workstream E", "2.1", "Project Alpha"],
+    ["Project Beta", "3", ""],
+    ["Workstream F", "4", ""],
+    ["工作流F", "5", ""],
+    ["Workstream D", "5.1", "工作流F"],
+  ]);
+  const freed = parseLedger("f", r.lines.join("\n")).find((i) => i.title === "工作流F")!;
+  assert.equal(freed.fields.roles.join(","), "审计");
+  assert.equal(r.headingLine, findLedgerItem(r.lines, [], "工作流F"));
+});
+
+test("moveLedgerSubtree: same parent is a no-op and returns the input array untouched", () => {
+  const lines = LEDGER_BODY.split("\n");
+  const r = moveLedgerSubtree(lines, ["Project Alpha", "工作流F"], ["Project Alpha"]);
+  assert.equal(r.error, undefined);
+  assert.equal(r.lines, lines);
+  assert.equal(r.headingLine, findLedgerItem(lines, ["Project Alpha"], "工作流F"));
+});
+
+test("moveLedgerSubtree: cycle, missing parent and missing item are rejected", () => {
+  const lines = LEDGER_BODY.split("\n");
+  assert.equal(moveLedgerSubtree(lines, ["Project Alpha"], ["Project Alpha"]).error, "moveIntoSelf");
+  assert.equal(
+    moveLedgerSubtree(lines, ["Project Alpha"], ["Project Alpha", "工作流F"]).error,
+    "moveIntoSelf",
+  );
+  assert.equal(moveLedgerSubtree(lines, ["Project Alpha"], ["Nope"]).error, "parentNotFound");
+  assert.equal(moveLedgerSubtree(lines, ["Nope"], []).error, "itemNotFound");
+});
+
+test("moveLedgerSubtree: same-title child under the target and depth overflow are rejected", () => {
+  const dup = [
+    "# 台账",
+    "",
+    LEDGER_HEADER,
+    LEDGER_ALIGN,
+    ledRow("1", "A"),
+    ledRow("1.1", "X"),
+    ledRow("2", "B"),
+    ledRow("2.1", "X"),
+  ].join("\n");
+  assert.equal(moveLedgerSubtree(dup.split("\n"), ["A", "X"], ["B"]).error, "moveTitleDuplicate");
+
+  const deep = [
+    "# 台账",
+    "",
+    LEDGER_HEADER,
+    LEDGER_ALIGN,
+    ledRow("1", "A"),
+    ledRow("1.1", "B"),
+    ledRow("1.1.1", "C"),
+    ledRow("2", "D"),
+    ledRow("2.1", "E"),
+    ledRow("2.1.1", "F"),
+  ].join("\n");
+  // B carries C (height 1); hanging it under F (level 3) would make C level 5
+  // B 携带 C（高度 1）；把它挂到 F（第 3 级）下会让 C 到第 5 级
+  assert.equal(
+    moveLedgerSubtree(deep.split("\n"), ["A", "B"], ["D", "E", "F"]).error,
+    "moveTooDeep",
+  );
+});
+
+test("moveLedgerSubtree: starts from a canonical table (stale sibling numbers are repaired)", () => {
+  const lines = LEDGER_BODY.split("\n").map((l) =>
+    l.startsWith("| 2.2 | Workstream E") ? ledRow("2.9", "Workstream E", "", "经理", "", "", "") : l,
+  );
+  const r = moveLedgerSubtree(lines, ["Project Beta"], ["Project Alpha"]);
+  assert.equal(r.error, undefined);
+  const e = parseLedger("f", r.lines.join("\n")).find((i) => i.title === "Workstream E")!;
+  assert.equal(e.outline, "2.2");
+});
+
+// ---------- 改上级：周记标题块迁移 ----------
+// ---------- Reparent: weekly-note heading-block migration ----------
+
+const JOURNAL_MON = parseDay("2026-11-09");
+
+const REPARENT_JOURNAL = [
+  "# 20261109~20261115（2026W46）",
+  "",
+  "## 20261109（星期一）",
+  "### 项目甲",
+  "#### 工作流D",
+  "- d 1",
+  "##### 子项X",
+  "- x 1",
+  "#### 工作流E",
+  "- e 1",
+  "",
+  "## 20261110（星期二）",
+  "### 项目甲",
+  "#### 工作流D",
+  "- d 2",
+  "#### 工作流E",
+  "- e 2",
+].join("\n");
+
+test("reparentSubtreeInJournal: subtree moves to the day end at the new level; sibling branches stay intact", () => {
+  const r = reparentSubtreeInJournal(
+    REPARENT_JOURNAL,
+    JOURNAL_MON,
+    ["项目甲", "工作流D"],
+    [],
+  );
+  assert.equal(r.count, 2);
+  assert.equal(r.error, undefined);
+  const days = parseJournalWeek("f.md", "20261109-20261115", JOURNAL_MON, r.body, new Set());
+  // Day 1: 项目甲 keeps 工作流E; moved 工作流D is top level with its child
+  // 第 1 天：项目甲保留工作流E；移动后的工作流D 为顶级并带子项
+  assert.deepEqual(days[0].items.map((n) => n.title), ["项目甲", "工作流D"]);
+  assert.deepEqual(days[0].items[0].children.map((n) => n.title), ["工作流E"]);
+  assert.deepEqual(days[0].items[1].children.map((n) => n.title), ["子项X"]);
+  assert.deepEqual(days[0].items[1].content, ["d 1"]);
+  assert.deepEqual(days[0].items[1].children[0].content, ["x 1"]);
+  assert.deepEqual(days[0].items[0].children[0].content, ["e 1"]);
+  // Day 2: same shape, content preserved
+  // 第 2 天：结构相同，内容保留
+  assert.deepEqual(days[1].items.map((n) => n.title), ["项目甲", "工作流D"]);
+  assert.deepEqual(days[1].items[1].content, ["d 2"]);
+  assert.deepEqual(days[1].items[0].children[0].content, ["e 2"]);
+});
+
+test("reparentSubtreeInJournal: a parent existing only on some days is created on the others", () => {
+  const body = [
+    "## 20261109（星期一）",
+    "### 项目甲",
+    "#### 工作流D",
+    "- d 1",
+    "",
+    "## 20261110（星期二）",
+    "### 项目甲",
+    "#### 工作流D",
+    "- d 2",
+    "### 项目乙",
+    "- note",
+  ].join("\n");
+  const r = reparentSubtreeInJournal(body, JOURNAL_MON, ["项目甲", "工作流D"], ["项目乙"]);
+  assert.equal(r.count, 2);
+  const days = parseJournalWeek("f.md", "20261109-20261115", JOURNAL_MON, r.body, new Set());
+  assert.deepEqual(days[0].items.map((n) => n.title), ["项目甲", "项目乙"]);
+  assert.deepEqual(days[0].items[1].children.map((n) => n.title), ["工作流D"]);
+  assert.deepEqual(days[0].items[1].children[0].content, ["d 1"]);
+  assert.deepEqual(days[1].items.map((n) => n.title), ["项目甲", "项目乙"]);
+  assert.deepEqual(days[1].items[1].children.map((n) => n.title), ["工作流D"]);
+  assert.deepEqual(days[1].items[1].children[0].content, ["d 2"]);
+  // Existing parent content is untouched, the moved block lands after it
+  // 既有父项内容不动，移动块落在其后
+  assert.deepEqual(days[1].items[1].content, ["note"]);
+});
+
+test("reparentSubtreeInJournal: moving down shifts the whole block one level deeper", () => {
+  const body = [
+    "## 20261109（星期一）",
+    "### 项目甲",
+    "#### 工作流D",
+    "- d 1",
+    "",
+    "## 20261110（星期二）",
+    "### 项目甲",
+    "#### 工作流D",
+    "- d 2",
+    "#### 工作流E",
+    "- e 2",
+  ].join("\n");
+  const r = reparentSubtreeInJournal(
+    body,
+    JOURNAL_MON,
+    ["项目甲", "工作流D"],
+    ["项目甲", "工作流E"],
+  );
+  assert.equal(r.count, 2);
+  const days = parseJournalWeek("f.md", "20261109-20261115", JOURNAL_MON, r.body, new Set());
+  // Day 1 has no 工作流E: the missing ancestor is created, D lands at level 3
+  // 第 1 天没有工作流E：补写缺失祖先，D 落到第 3 级
+  const e1 = days[0].items[0].children[0];
+  assert.equal(e1.title, "工作流E");
+  assert.equal(e1.children[0].title, "工作流D");
+  assert.equal(e1.children[0].level, 3);
+  assert.deepEqual(e1.children[0].content, ["d 1"]);
+  // Day 2 has 工作流E already: D nests under it after the existing content
+  // 第 2 天已有工作流E：D 嵌在其既有内容之后
+  const e2 = days[1].items[0].children[0];
+  assert.equal(e2.title, "工作流E");
+  assert.deepEqual(e2.content, ["e 2"]);
+  assert.equal(e2.children[0].title, "工作流D");
+  assert.deepEqual(e2.children[0].content, ["d 2"]);
+});
+
+test("reparentSubtreeInJournal: no match / same parent return the original body (CRLF intact)", () => {
+  const crlf = "# t\r\n\r\n## 20261109（星期一）\r\n### X\r\n- y";
+  const none = reparentSubtreeInJournal(crlf, JOURNAL_MON, ["A", "B"], []);
+  assert.equal(none.count, 0);
+  assert.equal(none.body, crlf);
+  const same = reparentSubtreeInJournal(crlf, JOURNAL_MON, ["X"], []);
+  assert.equal(same.count, 0);
+  assert.equal(same.body, crlf);
+});
+
+test("reparentSubtreeInJournal: a block that would leave the 3-6 hash range aborts untouched", () => {
+  const body = [
+    "## 20261109（星期一）",
+    "### A",
+    "#### B",
+    "##### C",
+    "###### D",
+    "- d",
+    "###### E",
+    "- e",
+  ].join("\n");
+  const r = reparentSubtreeInJournal(body, JOURNAL_MON, ["A", "B", "C", "D"], ["A", "B", "C", "E"]);
+  assert.equal(r.error, "headingLevelOutOfRange");
+  assert.equal(r.body, body);
+});
+
+test("reparentSubtreeInJournal + renameTitleInJournal: move then rename lands on the new path", () => {
+  const moved = reparentSubtreeInJournal(
+    REPARENT_JOURNAL,
+    JOURNAL_MON,
+    ["项目甲", "工作流D"],
+    ["项目乙"],
+  );
+  const renamed = renameTitleInJournal(moved.body, ["项目乙"], "工作流D", "工作流D2");
+  assert.ok(renamed.count > 0);
+  const keys = new Set([pathKey(["项目乙", "工作流D2"])]);
+  const days = parseJournalWeek("f.md", "20261109-20261115", JOURNAL_MON, renamed.body, keys);
+  const d1 = days[0].items.find((n) => n.title === "项目乙")!;
+  assert.equal(d1.children[0].title, "工作流D2");
+  assert.equal(d1.children[0].linked, true);
+  assert.deepEqual(d1.children[0].content, ["d 1"]);
 });

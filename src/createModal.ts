@@ -1,7 +1,16 @@
 import { App, Modal, Notice, Scope, setIcon, Setting, TextComponent } from "obsidian";
-import { ledgerCreate, ledgerUpdate, loadConfig, openAtLine, refreshFileEditors, type LedgerEntryInput } from "./data";
+import {
+  ledgerCreate,
+  ledgerReparent,
+  ledgerUpdate,
+  loadConfig,
+  openAtLine,
+  refreshFileEditors,
+  type LedgerEntryInput,
+  type SectionRef,
+} from "./data";
 import { modelErrorText, monthLabel, t, typeLabel } from "./i18n";
-import { dayToString, monthGrid, parseDay, todayString } from "./model";
+import { dayToString, monthGrid, parseDay, pathKey, todayString } from "./model";
 import { RoleVocabImportModal, splitRolesText } from "./roleVocab";
 
 /**
@@ -260,6 +269,13 @@ export class WorkItemModal extends Modal {
      * 要求父项必须存在）。
      */
     private createPrefill?: { title: string; parentPath: string[] },
+    /**
+     * Edit-mode parent change: fired right before the ledger write so the host can suppress the
+     * "parent changed, history may be unlinked" warning for this intentional move (the migration runs after).
+     *
+     * 编辑模式改上级：台账写入前触发，宿主借此抑制「父级变化、历史可能失联」的误报（迁移紧随其后）。
+     */
+    private onReparentStart?: (fromPath: string[], newParentPath: string[]) => void,
   ) {
     super(app);
     this.f = {
@@ -308,43 +324,36 @@ export class WorkItemModal extends Modal {
 
     text(t("modal.label.title"), t("modal.placeholder.title"), this.f.title, (v) => (this.f.title = v.trim()));
     if (this.existing) {
-      const parentLabel = this.parentPath.length
-        ? this.parentPath.join(" / ")
-        : t("modal.parent.topLevel");
       // Layout: long hints render as a full-width muted note (the fixed-width label column is too narrow for them)
       // 布局：长提示用整行浅色说明显示（定宽标签列太窄，放不下）
-      this.contentEl.createDiv({
-        text: t("modal.hint.parentFixed", { parent: parentLabel }),
-        cls: "pl-modal-hint",
-      });
+      this.contentEl.createDiv({ text: t("modal.hint.parentMovable"), cls: "pl-modal-hint" });
     }
 
-    if (!this.existing) {
-      new Setting(this.contentEl).setName(t("modal.label.parent")).addDropdown((d) => {
-        d.addOption("", t("modal.parent.topLevel"));
-        // Two-column display: pad the outline number with NBSPs so every title starts at the
-        // same column. Native <option> collapses consecutive ASCII spaces; NBSP survives. The
-        // padding is label-only: the option value remains the real path, so it never reaches
-        // the ledger.
-        // 两列显示：用 NBSP 把层级编号补到同宽，标题从同一列开始。原生 <option> 会折叠
-        // 连续半角空格，NBSP 不会；填充只存在于 label，选项值仍是真实路径，不会进入台账。
-        const outlineWidth = this.parentOptions.reduce(
-          (max, o) => Math.max(max, o.outline.length),
-          1,
+    new Setting(this.contentEl).setName(t("modal.label.parent")).addDropdown((d) => {
+      d.addOption("", t("modal.parent.topLevel"));
+      // Two-column display: pad the outline number with NBSPs so every title starts at the
+      // same column. Native <option> collapses consecutive ASCII spaces; NBSP survives. The
+      // padding is label-only: the option value remains the real path, so it never reaches
+      // the ledger.
+      // 两列显示：用 NBSP 把层级编号补到同宽，标题从同一列开始。原生 <option> 会折叠
+      // 连续半角空格，NBSP 不会；填充只存在于 label，选项值仍是真实路径，不会进入台账。
+      const outlineWidth = this.parentOptions.reduce(
+        (max, o) => Math.max(max, o.outline.length),
+        1,
+      );
+      for (const o of this.parentOptions) {
+        d.addOption(
+          o.path.join("\u001f"),
+          `${o.outline.padEnd(outlineWidth + 2, "\u00A0")}${o.path[o.path.length - 1]}`,
         );
-        for (const o of this.parentOptions) {
-          d.addOption(
-            o.path.join("\u001f"),
-            `${o.outline.padEnd(outlineWidth + 2, "\u00A0")}${o.path[o.path.length - 1]}`,
-          );
-        }
-        // Initial value = parentPath settled in the constructor (default top level = empty string; with prefill the parent chain is echoed)
-        // 初值 = 构造器定好的 parentPath（默认顶级 = 空串；预填父链时回显该父项）
-        d.setValue(this.parentPath.join("\u001f")).onChange((v) => {
-          this.parentPath = v ? v.split("\u001f") : [];
-        });
+      }
+      // Initial value = parentPath settled in the constructor (default top level = empty string; with prefill the parent chain is echoed;
+      // in edit mode this is the item's current parent)
+      // 初值 = 构造器定好的 parentPath（默认顶级 = 空串；预填父链时回显该父项；编辑模式 = 当前父项）
+      d.setValue(this.parentPath.join("\u001f")).onChange((v) => {
+        this.parentPath = v ? v.split("\u001f") : [];
       });
-    }
+    });
 
     const projectHint = this.inherited?.project
       ? t("modal.placeholder.project.inherit", { project: this.inherited.project })
@@ -962,10 +971,40 @@ export class WorkItemModal extends Modal {
       planEnd: isValidLedgerDate(this.f.planEnd) ? this.f.planEnd : undefined,
     };
 
-    const ref = this.existing
-      ? await ledgerUpdate(this.app, this.f.path, input)
-      : await ledgerCreate(this.app, input);
-    new Notice(this.existing ? t("notice.ledgerUpdated") : t("notice.ledgerCreated", { path: ref.path }));
+    let ref: SectionRef;
+    let weeklyFailures: string[] = [];
+    let reparented = false;
+    if (this.existing) {
+      // Parent change = subtree move (ledger + all weekly notes); same parent keeps the plain update path
+      // 父项变化 = 子树移动（台账 + 全部周记）；父项不变走普通更新通道
+      const parentChanged = pathKey(this.f.path.slice(0, -1)) !== pathKey(this.parentPath);
+      if (parentChanged) {
+        this.onReparentStart?.(this.f.path, this.parentPath);
+        const moved = await ledgerReparent(this.app, this.f.path, input);
+        ref = { path: moved.path, line: moved.line, ch: moved.ch };
+        weeklyFailures = moved.weeklyFailures;
+        reparented = true;
+      } else {
+        ref = await ledgerUpdate(this.app, this.f.path, input);
+      }
+    } else {
+      ref = await ledgerCreate(this.app, input);
+    }
+    new Notice(
+      reparented
+        ? t("notice.ledgerReparented", { title: this.f.title })
+        : this.existing
+          ? t("notice.ledgerUpdated")
+          : t("notice.ledgerCreated", { path: ref.path }),
+    );
+    if (weeklyFailures.length) {
+      new Notice(
+        t("notice.reparentWeeklyFailed", {
+          count: String(weeklyFailures.length),
+          files: weeklyFailures.map((p) => p.slice(p.lastIndexOf("/") + 1)).join(", "),
+        }),
+      );
+    }
     this.close();
     await openAtLine(this.app, ref.path, ref.line);
     // After the write lands, the editor opened by this openAtLine can receive the write's vault modify event: the

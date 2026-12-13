@@ -1,6 +1,7 @@
 import { App, MarkdownView, TFile, WorkspaceLeaf } from "obsidian";
 import {
   applyShellCleanup,
+  attachWorkHours,
   batchRemoveRole,
   batchRenameRole,
   batchReplaceRole,
@@ -9,13 +10,16 @@ import {
   DEFAULT_SCOPE_DIR,
   findBareShells,
   findLedgerItem,
+  insertContentLineAfter,
   isDataFilePath,
   isPathInScope,
   LEDGER_HEADER_LABELS_EN,
+  LEDGER_MAX_LEVEL,
   LEDGER_TITLE_COL,
   matchWeekNotePath,
   mergeLedgerJournal,
   ModelError,
+  moveLedgerSubtree,
   normalizeDataFileLanguage,
   normalizeLedgerKey,
   normalizeScopeDir,
@@ -28,6 +32,7 @@ import {
   pathKey,
   reorderLedgerRows,
   renameTitleInJournal,
+  reparentSubtreeInJournal,
   resolveDataFileLanguage,
   ROLE_TABLE_LABELS_EN,
   scanJournalDaySections,
@@ -50,6 +55,7 @@ import {
   type LedgerHeaderLabels,
   type LedgerIssue,
   type LedgerItem,
+  type LedgerMoveResult,
   type RoleTableLabels,
   type ShellRemovalRange,
 } from "./model";
@@ -1039,6 +1045,7 @@ async function combinedDayEntryWrite(
   monday: number,
   day: number,
   itemPath: string[],
+  contentLine?: string,
 ): Promise<SectionRef> {
   return enqueueFileWrite(file.path, async (): Promise<SectionRef> => {
     const graceDays = shellGraceDays(file.path);
@@ -1071,12 +1078,25 @@ async function combinedDayEntryWrite(
         ledgerOrder,
         getLocale() === "en" ? "en" : undefined,
       );
-      return {
-        lines: r.lines,
-        cursorLine: r.cursorLine,
-        cursorCh: r.cursorCh,
-        addedLines: r.lines.length - out.length,
-      };
+      let outLines = r.lines;
+      let cursorLine = r.cursorLine;
+      let cursorCh = r.cursorCh;
+      let addedLines = outLines.length - out.length;
+      // Optional content write (status markers from the Gantt row action): insert directly after
+      // the cursor line (target heading / its last content line), dedupe and empty-bullet replace
+      // per insertContentLineAfter. Heading insertion alone keeps the original behavior.
+      // 可选内容行写入（甘特行操作的状态标记）：插在光标行之后（目标标题 / 其最后一条
+      // 内容行），去重与空列表项替换由 insertContentLineAfter 负责；只补标题时保持原行为。
+      if (contentLine) {
+        const inserted = insertContentLineAfter(outLines, cursorLine, contentLine);
+        if (inserted) {
+          addedLines += inserted.lines.length - outLines.length;
+          outLines = inserted.lines;
+          cursorLine = inserted.line;
+          cursorCh = (outLines[cursorLine] ?? contentLine).length;
+        }
+      }
+      return { lines: outLines, cursorLine, cursorCh, addedLines };
     };
     const beforeLines = (await app.vault.read(file)).split(/\r?\n/);
     const preview = run(beforeLines);
@@ -1163,13 +1183,17 @@ export async function readWorld(app: App): Promise<PrismLogData> {
 }
 
 /**
- * Gantt rows: the work-item tree after merging the ledger ∪ journal (the Gantt view's data source)
+ * Gantt rows: the work-item tree after merging the ledger ∪ journal (the Gantt view's data source).
+ * Work hours are attached here: each row gets its per-day hours, with child hours rolled up into
+ * their parents level by level (see model.attachWorkHours).
  *
- * 甘特行：台账 ∪ 日志合并后的工作项树（甘特图视图的数据源）
+ * 甘特行：台账 ∪ 日志合并后的工作项树（甘特图视图的数据源）。
+ * 工时在此挂上：每行带按天工时，子项工时逐级汇总进父项（见 model.attachWorkHours）。
  */
 export async function readGanttRows(app: App): Promise<GanttRow[]> {
   const { items, days } = await readWorld(app);
-  return mergeLedgerJournal(items, days, parseDay(todayString()));
+  const rows = mergeLedgerJournal(items, days, parseDay(todayString()));
+  return attachWorkHours(rows, days);
 }
 
 export interface SectionRef {
@@ -1218,6 +1242,27 @@ export async function ensureDayEntry(
 ): Promise<SectionRef> {
   const file = await ensureWeekFile(app, monday);
   return combinedDayEntryWrite(app, file, monday, day, itemPath);
+}
+
+/**
+ * Appends one content line under the target work item in the given day's weekly note (used by the
+ * Gantt row action to write `完成` / `重开`). Ensures the day + ancestor-chain headings first via the
+ * same combined-write kernel as ensureDayEntry; duplicate text at the cursor line is a no-op and an
+ * empty list bullet is replaced. Returns the line reference of the content line.
+ *
+ * 在指定日期的周记中，向目标工作项下追加一条内容行（甘特行操作用来写 `完成` / `重开`）。
+ * 与 ensureDayEntry 共用同一组合写内核：先确保日 + 祖先链标题；光标行同文去重、
+ * 空列表项替换。返回内容行的行引用。
+ */
+export async function appendDayEntryLine(
+  app: App,
+  monday: number,
+  day: number,
+  itemPath: string[],
+  contentLine: string,
+): Promise<SectionRef> {
+  const file = await ensureWeekFile(app, monday);
+  return combinedDayEntryWrite(app, file, monday, day, itemPath, contentLine);
 }
 
 /**
@@ -1410,6 +1455,134 @@ export async function ledgerUpdate(
     }
   }
   return { path: file.path, line: headingLine, ch: 0 };
+}
+
+/** Localized text for a failed move (format issues reuse the shared ledger-issue wording) */
+/** 移动失败文案（格式问题沿用台账问题文案） */
+function ledgerMoveErrorText(
+  r: LedgerMoveResult,
+  fromPath: string[],
+  newParentPath: string[],
+): string {
+  const title = fromPath[fromPath.length - 1] ?? "";
+  switch (r.error) {
+    case "itemNotFound":
+      return t("data.err.itemNotFound", { path: fromPath.join(" / ") });
+    case "parentNotFound":
+      return t("data.err.parentNotFound", { path: newParentPath.join(" / ") });
+    case "moveIntoSelf":
+      return t("data.err.reparentIntoSelf", { title });
+    case "moveTooDeep":
+      return t("data.err.reparentTooDeep", { max: String(LEDGER_MAX_LEVEL) });
+    case "moveTitleDuplicate":
+      return t("data.err.duplicate", {
+        where: newParentPath.length
+          ? t("data.err.whereUnder", { path: newParentPath.join(" / ") })
+          : t("data.err.whereInLedger"),
+        title,
+      });
+    case "moveFailed":
+    default: {
+      const invalid = r.issues ? ledgerInvalidText(r.issues) : null;
+      return invalid ?? t("data.err.reparentFailed", { msg: r.detail ?? "" });
+    }
+  }
+}
+
+export interface LedgerReparentResult extends SectionRef {
+  /**
+   * Weekly notes whose heading migration failed after the ledger write (vault-relative paths)
+   *
+   * 台账写入后周记标题迁移失败的文件（vault 相对路径）
+   */
+  weeklyFailures: string[];
+}
+
+/**
+ * Move a work item under another parent (edit-modal parent change): the ledger write (structure + field
+ * updates in one process callback) comes first, then every weekly note migrates the subtree's heading blocks
+ * by parent-chain path inside its own process callback (same ledger-first model as the rename linkage).
+ * A title change is applied after the move: the weekly headings are then renamed under the new parent chain.
+ * Ledger validation failures throw (nothing written); weekly migration failures are returned per file so the
+ * caller can warn without pretending the ledger write failed.
+ *
+ * 调整工作项上级（编辑弹窗改父项）：先写台账（结构与字段更新在同一次 process 回调内完成），
+ * 再逐周记在各自的 process 回调里按父链路径迁移子树标题块（与改名联动同款「台账先写」模型）。
+ * 标题同时修改时在移动之后进行：周记标题随后按新父链改名。
+ * 台账校验失败直接抛错（零写入）；周记迁移失败按文件返回，调用方可告警而不误报台账失败。
+ */
+export async function ledgerReparent(
+  app: App,
+  fromPath: string[],
+  f: LedgerEntryInput,
+): Promise<LedgerReparentResult> {
+  const file = await ensureLedgerFile(app);
+  const fromTitle = fromPath[fromPath.length - 1];
+  const oldParent = fromPath.slice(0, -1);
+  const renamed = !!f.title && f.title !== fromTitle;
+  // Same parent: keep the existing field-update path (including its rename linkage)
+  // 同一父项：沿用现有字段更新通道（含改名联动）
+  if (pathKey(oldParent) === pathKey(f.parentPath)) {
+    const ref = await ledgerUpdate(app, fromPath, f);
+    return { ...ref, weeklyFailures: [] };
+  }
+
+  let headingLine = 0;
+  const failure = { message: "" };
+  await app.vault.process(file, (content) => {
+    const lines = content.split(/\r?\n/);
+    const moved = moveLedgerSubtree(lines, fromPath, f.parentPath);
+    if (moved.error) {
+      failure.message = ledgerMoveErrorText(moved, fromPath, f.parentPath);
+      return content;
+    }
+    // Rename/duplicate validation against the post-move tree (findLedgerItem sees the moved row under the new parent)
+    // 移动后的树上做改名/重名校验（findLedgerItem 已能看到新父项下的目标行）
+    if (renamed && findLedgerItem(moved.lines, f.parentPath, f.title) >= 0) {
+      failure.message = t("data.err.duplicate", {
+        where: t("data.err.whereUnder", { path: f.parentPath.join(" / ") }),
+        title: f.title,
+      });
+      return content;
+    }
+    const r = upsertLedgerItem(
+      moved.lines,
+      f.parentPath,
+      fromTitle,
+      toLedgerFields(f),
+      renamed ? f.title : undefined,
+      ledgerLabelsFor(moved.lines),
+    );
+    const invalid = ledgerInvalidText(r.issues);
+    if (invalid) {
+      failure.message = invalid;
+      return content;
+    }
+    headingLine = r.headingLine;
+    return r.lines.join("\n");
+  });
+  if (failure.message) throw new Error(failure.message);
+  await refreshFileEditors(app, ledgerPath(app));
+
+  const weeklyFailures: string[] = [];
+  for (const { file: wf, monday } of listWeekNotes(app)) {
+    try {
+      await app.vault.process(wf, (content) => {
+        const r = reparentSubtreeInJournal(content, monday, fromPath, f.parentPath);
+        if (r.error) {
+          weeklyFailures.push(wf.path);
+          return content;
+        }
+        if (!r.count) return content;
+        return renamed
+          ? renameTitleInJournal(r.body, f.parentPath, fromTitle, f.title).body
+          : r.body;
+      });
+    } catch {
+      weeklyFailures.push(wf.path);
+    }
+  }
+  return { path: file.path, line: headingLine, ch: 0, weeklyFailures };
 }
 
 /**

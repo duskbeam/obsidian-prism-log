@@ -65,6 +65,37 @@ const en = {
   "main.notice.prefixWrapper": "Prism Log: {notice}",
   "main.notice.openSettingsFail":
     "Could not open settings; go to Settings → Community plugins → Prism Log",
+  "main.cmd.openSetupGuide": "Open welcome guide",
+  // First-run welcome / setup dialog (setupModal.ts). The language option reuses
+  // main.setting.dataFileLanguage.opt.*; the preview names the actual files.
+  // 首启欢迎 / 初始化弹窗（setupModal.ts）。语言选项复用
+  // main.setting.dataFileLanguage.opt.*；预览显示实际文件名。
+  "setup.title": "Welcome to Prism Log",
+  "setup.intro":
+    "Prism Log turns a folder of plain Markdown files into a work-item ledger, weekly journals and a Gantt chart. A one-step setup is all it takes; everything stays local in your vault.",
+  "setup.language.name": "Data file language",
+  "setup.language.desc":
+    "Decides the file names and template language of the ledger and config files. Existing files are never renamed or translated; you can change this later in settings for new files only.",
+  "setup.files.preview": "Will create: {ledger} + {config}",
+  "setup.step.files.title": "Your data stays as Markdown",
+  "setup.step.files.desc":
+    "The ledger holds one row per work item; the config file holds the role vocabulary. Both are created in the scope folder. Weekly journals are created on demand when you open the work log or Gantt view.",
+  "setup.step.views.title": "Three views, one data source",
+  "setup.step.views.desc":
+    "Gantt for the plan and actual progress, work log for the current week, weekly report for summaries. All three read the same ledger and journals, so edits in one place show up everywhere.",
+  "setup.step.start.title": "Start here",
+  "setup.step.start.desc":
+    "Open the Gantt view from the ribbon or the command palette. For quicker access, bind hotkeys in Settings → Hotkeys. Everything stays local and offline.",
+  "setup.openGantt.name": "Open the Gantt view when done",
+  "setup.openGantt.desc": "A quick look at the main workspace after setup.",
+  "setup.start": "Get started",
+  "setup.dismissHint": "Closing this window continues with the current selection.",
+  "setup.guide.current": "Current data files: {files}",
+  "setup.guide.openGantt": "Open Gantt view",
+  "setup.guide.close": "Close",
+  "setup.guide.open": "Open welcome guide",
+  "setup.notice.done": "Prism Log is ready: {ledger} and {config} created under {scope}/",
+  "setup.notice.failed": "Prism Log: setup could not finish ({msg})",
   "main.setting.helpTitle": "Installation & data storage (offline machines)",
   "main.setting.helpLocalData":
     "All data stays local: the plugin only reads/writes Markdown files under the scope folder (default Prism Log/) and never goes online.",
@@ -90,7 +121,10 @@ const en = {
     "The file names of the ledger and config files under the scope folder, and the template language the plugin uses when it creates them. Default: English. Existing files with either set of names are recognized automatically, so upgrading needs no migration; this setting never renames existing files. When both names exist, the file matching this setting is used.",
   "main.setting.ganttScheme.name": "Gantt: plan/actual display scheme",
   "main.setting.ganttScheme.desc":
-    "Display only; data untouched. Schemes differ only in how the plan window and the actual bar are drawn, as summarized in each option's description.",
+    "Display only; data untouched. Schemes differ in how the plan window and actual work are drawn, as summarized in each option's description.",
+  "main.setting.dailyWorkHours.name": "Gantt: daily work-hour target",
+  "main.setting.dailyWorkHours.desc":
+    "Daily target for the work-hour heatmap scheme (a day's hours ÷ target → cell intensity). 1–24, default 8; applies only to that scheme.",
   // Registry keying: the settings-page scheme dropdown option assembly shells (full-/
   // half-width parentheses follow the language); {name}/{desc} receive the gantt.scheme.* /
   // flash.scheme.* display words (registry id → dictionary key; key names match registry entry ids)
@@ -153,6 +187,9 @@ const en = {
   "data.err.whereInLedger": "in the ledger",
   "data.err.duplicate": '"{title}" already exists {where}',
   "data.err.itemNotFound": 'Not found in the ledger: "{path}"',
+  "data.err.reparentIntoSelf": 'Cannot move "{title}" under itself or its descendants',
+  "data.err.reparentTooDeep": "The move would exceed the {max}-level work-item limit",
+  "data.err.reparentFailed": "Reparent failed: {msg}",
   "data.err.ledgerInvalid": "Ledger outline-number issues; nothing written: {msg}",
   // Interface-language setting (key names follow the setting.language.* convention)
   // 界面语言设置项（键名遵循 setting.language.* 约定）
@@ -205,6 +242,35 @@ const zh: Record<keyof typeof en, string> = {
     "Prism Log：未能识别该标题的父链上下文，请把光标放在工作项标题行上重试",
   "main.notice.prefixWrapper": "Prism Log：{notice}",
   "main.notice.openSettingsFail": "未能打开设置页，请从「设置 → 第三方插件 → Prism Log」进入",
+  "main.cmd.openSetupGuide": "打开欢迎向导",
+  // 首启欢迎 / 初始化弹窗（setupModal.ts）。语言选项复用
+  // main.setting.dataFileLanguage.opt.*；预览显示实际文件名。
+  "setup.title": "欢迎使用 Prism Log",
+  "setup.intro":
+    "Prism Log 把一个普通文件夹变成工作项台账、周记和甘特图。初始化只有一步；所有数据都以 Markdown 留在你的库里。",
+  "setup.language.name": "数据文件语言",
+  "setup.language.desc":
+    "决定台账与配置文件的文件名和新建模板语言。既有文件不会被改名或翻译；之后可在设置里修改，只影响新建文件。",
+  "setup.files.preview": "将创建：{ledger} + {config}",
+  "setup.step.files.title": "数据就是 Markdown",
+  "setup.step.files.desc":
+    "台账一行一个工作项，配置放角色词表，两者都建在作用域目录下。周记在你打开工作日志或甘特图时按需创建。",
+  "setup.step.views.title": "三个视图，同一份数据",
+  "setup.step.views.desc":
+    "甘特图看计划与实际进度，工作日志看本周，周报做汇总。三者读同一份台账与周记，任何一处改动都会同步反映。",
+  "setup.step.start.title": "从这里开始",
+  "setup.step.start.desc":
+    "点左侧 ribbon 或命令面板打开甘特图；想更顺手，可在 设置 → 热键 里绑定快捷键。全部数据留在本机、插件不联网。",
+  "setup.openGantt.name": "完成后打开甘特图",
+  "setup.openGantt.desc": "初始化完成后直接看一眼主工作区。",
+  "setup.start": "开始使用",
+  "setup.dismissHint": "直接关闭窗口将按当前选择继续初始化。",
+  "setup.guide.current": "当前数据文件：{files}",
+  "setup.guide.openGantt": "打开甘特图",
+  "setup.guide.close": "关闭",
+  "setup.guide.open": "打开欢迎向导",
+  "setup.notice.done": "Prism Log 已就绪：已在 {scope}/ 下创建 {ledger} 与 {config}",
+  "setup.notice.failed": "Prism Log：初始化未完成（{msg}）",
   "main.setting.helpTitle": "安装与数据存放（离线机器）",
   "main.setting.helpLocalData":
     "数据全在本机：插件只读写「作用域目录」（默认 Prism Log/）下的 Markdown 文件，不联网。",
@@ -221,7 +287,10 @@ const zh: Record<keyof typeof en, string> = {
   "main.setting.dataFileLanguage.desc":
     "作用域目录下台账与配置两个文件的文件名，以及插件新建它们时使用的模板语言。默认英文；两种文件名的既有文件都会被自动识别，升级无需迁移；本设置不会给既有文件改名；两种文件并存时，以本设置对应的那份为准。",
   "main.setting.ganttScheme.name": "甘特图：计划/实际显示方案",
-  "main.setting.ganttScheme.desc": "只改变展示，不改数据。各方案只在计划窗口与实际条的绘制方式上有差别，具体见各选项说明。",
+  "main.setting.ganttScheme.desc": "只改变展示，不改数据。各方案在计划窗口与实际工作的画法上有差别，具体见各选项说明。",
+  "main.setting.dailyWorkHours.name": "甘特图：每日工作时长",
+  "main.setting.dailyWorkHours.desc":
+    "工时热力方案的每日目标（当日工时 ÷ 目标 → 格子深浅）。1–24，默认 8；只作用于该方案。",
   // Registry keying: the zh assembly shell = the original template string verbatim
   // (full-width parentheses)
   // 注册表键化：zh 拼接壳 = 原模板串逐字（全角括号）
@@ -281,6 +350,9 @@ const zh: Record<keyof typeof en, string> = {
   "data.err.whereInLedger": "台账中",
   "data.err.duplicate": "{where}已存在「{title}」",
   "data.err.itemNotFound": "台账中找不到「{path}」",
+  "data.err.reparentIntoSelf": "不能把「{title}」移动到自身或其子孙项下",
+  "data.err.reparentTooDeep": "移动后层级超过 {max} 级上限",
+  "data.err.reparentFailed": "调整上级失败：{msg}",
   "data.err.ledgerInvalid": "台账层级编号有问题，未写入：{msg}",
   // Interface-language setting (the zh values are verbatim; each option's display name
   // speaks its own language)

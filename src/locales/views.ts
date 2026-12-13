@@ -38,8 +38,8 @@ const en = {
   "modal.label.title": "Title *",
   "modal.placeholder.title": "e.g. Requirement - example domain change",
   "modal.parent.topLevel": "(Top level)",
-  "modal.hint.parentFixed":
-    "Parent: {parent} (level fixed)\nRenaming updates heading lines with the same title under this parent chain across all weekly journals",
+  "modal.hint.parentMovable":
+    "Changing the parent moves the whole subtree; heading levels and parent chains in all weekly journals are migrated with it. Renaming still updates same-title headings under this parent chain",
   "modal.label.parent": "Parent",
   "modal.placeholder.project.inherit": "Leave empty to inherit \"{project}\"",
   "modal.placeholder.project": "e.g. Project A (leave empty to file under {uncategorized})",
@@ -72,6 +72,9 @@ const en = {
   "notice.titleRequired": "Title cannot be empty",
   "notice.saveFailed": "Save failed: {message}",
   "notice.ledgerUpdated": "Ledger updated",
+  "notice.ledgerReparented": "Moved in the ledger: {title}",
+  "notice.reparentWeeklyFailed":
+    "Ledger moved, but {count} weekly note(s) could not be migrated: {files}",
   "notice.ledgerCreated": "Written to ledger: {path}",
 
   // ---------- ganttView (gantt view) ----------
@@ -92,11 +95,21 @@ const en = {
   "gantt.hover.finishedEarly": "Days ahead of plan: {days}",
   "gantt.hover.finishedLate": "Days past plan: {days}",
   "gantt.hover.onTime": "On time",
+  "gantt.hours.cell": "{date} · {hours}h / {target}h ({percent}%)",
+  "gantt.hours.cellNoHours": "{date} · logged, no hours filled in",
   "gantt.scale.week": "Scale: Week",
   "gantt.scale.month": "Scale: Month",
   // {role} receives the sentinel display word or a role name (value/label separation)
   // {role} 传哨兵显示词或角色名（值/标签分离）
   "gantt.filter.role": "Roles: {role}",
+  "gantt.filter.hideCompleted": "Hide completed",
+  // Row status action (hover button on the work-item row)
+  // 行状态操作（工作项行悬停按钮）
+  "gantt.row.markDone": "Mark done (writes today's done marker into the journal)",
+  "gantt.row.reopen": "Reopen (writes a plain record for today)",
+  "gantt.notice.markedDone": "Prism Log: \"{title}\" marked done",
+  "gantt.notice.reopened": "Prism Log: \"{title}\" reopened",
+  "gantt.notice.statusWriteFailed": "Prism Log: could not write the status line ({msg})",
   // {name} receives the gantt.scheme.* display word
   // {name} 传 gantt.scheme.* 显示词
   "gantt.filter.scheme": "Plan/Actual: {name}",
@@ -111,6 +124,9 @@ const en = {
   "gantt.scheme.dual.desc": "Upper outlined bar = plan window, lower solid bar = actual; deviation visible at a glance",
   "gantt.scheme.band.name": "Plan background band",
   "gantt.scheme.band.desc": "Plan window drawn as a track background band with the actual bar on top; the band edge turns red when crossed",
+  "gantt.scheme.hours.name": "Work-hour heatmap",
+  "gantt.scheme.hours.desc":
+    "Per-day hours ÷ daily target drives cell intensity (4 steps); a thin baseline shows the active span; days with no recorded hours stay blank (touched days get a faint marker)",
   "gantt.btn.today": "Today",
   "gantt.btn.openLedger": "Open ledger",
   "gantt.btn.sortDone": "Finish sorting",
@@ -208,8 +224,8 @@ const zh: Record<keyof typeof en, string> = {
   "modal.label.title": "标题 *",
   "modal.placeholder.title": "如：Project Gamma",
   "modal.parent.topLevel": "（顶级）",
-  "modal.hint.parentFixed":
-    "父项：{parent}（层级固定）\n改名会同步替换各周日志中同父链路径下的同名标题行",
+  "modal.hint.parentMovable":
+    "修改上级会移动整棵子树，并在全部周记中同步迁移其标题层级与父链；改名仍会同步替换同父链下的同名标题行",
   "modal.label.parent": "父项",
   "modal.placeholder.project.inherit": "留空则继承「{project}」",
   "modal.placeholder.project": "如：项目A（留空归入{uncategorized}）",
@@ -238,6 +254,8 @@ const zh: Record<keyof typeof en, string> = {
   "notice.titleRequired": "标题不能为空",
   "notice.saveFailed": "保存失败：{message}",
   "notice.ledgerUpdated": "台账已更新",
+  "notice.ledgerReparented": "已移动工作项：{title}",
+  "notice.reparentWeeklyFailed": "台账已移动，但有 {count} 份周记同步失败：{files}",
   "notice.ledgerCreated": "已写入台账：{path}",
 
   // ---------- ganttView (gantt view) ----------
@@ -258,9 +276,17 @@ const zh: Record<keyof typeof en, string> = {
   "gantt.hover.finishedEarly": "提前 {days} 天完成",
   "gantt.hover.finishedLate": "逾期 {days} 天完成",
   "gantt.hover.onTime": "按期完成",
+  "gantt.hours.cell": "{date} · {hours}h / {target}h（{percent}%）",
+  "gantt.hours.cellNoHours": "{date} · 有记录，未填工时",
   "gantt.scale.week": "刻度：周",
   "gantt.scale.month": "刻度：月",
   "gantt.filter.role": "角色：{role}",
+  "gantt.filter.hideCompleted": "隐藏已完成",
+  "gantt.row.markDone": "标记完成（把今天的完成标记写入周记）",
+  "gantt.row.reopen": "重开（把今天的普通记录写入周记）",
+  "gantt.notice.markedDone": "Prism Log：「{title}」已标记完成",
+  "gantt.notice.reopened": "Prism Log：「{title}」已重开",
+  "gantt.notice.statusWriteFailed": "Prism Log：写入状态行失败（{msg}）",
   "gantt.filter.scheme": "计划/实际：{name}",
   // registry keying: the zh values = the GANTT_SCHEMES registry name/desc originals
   // verbatim
@@ -271,6 +297,9 @@ const zh: Record<keyof typeof en, string> = {
   "gantt.scheme.dual.desc": "上道细框 = 计划窗口，下道实条 = 实际，偏离一眼可见",
   "gantt.scheme.band.name": "计划背景带",
   "gantt.scheme.band.desc": "计划窗口为轨道背景带，实际条叠上；越过带尾描边变红",
+  "gantt.scheme.hours.name": "工时热力",
+  "gantt.scheme.hours.desc":
+    "按天工时 ÷ 每日目标 决定格子深浅（4 档）；细基线表示活跃跨度；未填工时的日子留空（有记录的日子画极淡标记）",
   "gantt.btn.today": "定位今天",
   "gantt.btn.openLedger": "打开台账",
   "gantt.btn.sortDone": "完成排序",

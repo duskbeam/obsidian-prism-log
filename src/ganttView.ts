@@ -11,11 +11,13 @@ import type PrismLogPlugin from "./main";
 import { flashLine } from "./editorDecor";
 import {
   dayToString,
+  keepKeysHidingCompleted,
   parseDay,
   pathKey,
   STATUS_COLORS,
   todayString,
   weekStartDay,
+  workHourLevel,
   type GanttRow,
 } from "./model";
 import { uiScaleRatio } from "./uiScale";
@@ -34,6 +36,27 @@ const MAX_LABEL_WIDTH = 480;
 function clampLabelWidth(value: unknown): number {
   if (typeof value !== "number" || !Number.isFinite(value)) return DEFAULT_LABEL_WIDTH;
   return Math.min(MAX_LABEL_WIDTH, Math.max(MIN_LABEL_WIDTH, Math.round(value)));
+}
+
+/**
+ * Default daily work-hour target for the work-hour heatmap (hours ÷ target → cell intensity).
+ * The `dailyWorkHours` setting is clamped to 1-24 and rounded to one decimal; invalid or
+ * hand-edited values fall back to this default.
+ *
+ * 工时热力方案的默认每日工作时长（工时 ÷ 目标 → 格子深浅）。
+ * 设置项 `dailyWorkHours` 夹紧在 1–24、保留一位小数；非法或手改值回落此默认。
+ */
+export const DEFAULT_DAILY_WORK_HOURS = 8;
+
+/**
+ * Normalize the daily work-hour target: finite number → clamp to 1-24 and round to one decimal;
+ * anything else → the default.
+ *
+ * 规整每日工作时长目标：有限数 → 夹紧 1–24 并保留一位小数；其余 → 默认值。
+ */
+export function clampDailyWorkHours(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return DEFAULT_DAILY_WORK_HOURS;
+  return Math.round(Math.min(24, Math.max(1, value)) * 10) / 10;
 }
 
 /**
@@ -123,6 +146,26 @@ export interface SchemeCtx {
    */
   plan: { start?: number; end?: number };
   today: number;
+  /**
+   * Per-day work hours for this row (own + descendants; undefined when the row did not go through
+   * readGanttRows). Read by the work-hour heatmap scheme only.
+   *
+   * 本行的按天工时（自身 + 后代；未经 readGanttRows 的行没有该字段）。仅工时热力方案读取。
+   */
+  hoursByDay?: ReadonlyMap<number, number>;
+  /**
+   * Daily work-hour target for the heatmap (hours ÷ target → intensity).
+   *
+   * 工时热力的每日目标（工时 ÷ 目标 → 深浅）。
+   */
+  dailyHours: number;
+  /**
+   * Visible timeline bounds (epoch days); heat cells outside are clipped so they never overflow the track.
+   *
+   * 可见时间轴边界（epoch days）；界外的热力格子裁掉，避免溢出轨道。
+   */
+  viewStart: number;
+  viewEnd: number;
   track: HTMLElement;
   leftPct: (day: number) => number;
   widthPct: (start: number, end: number) => number;
@@ -155,6 +198,95 @@ function drawActualBar(ctx: SchemeCtx): void {
   // 状态词为显示面：statusLabel 映射，zh = 规范值逐字
   el.title = `${statusLabel(ctx.row.status)} · ${bar.hover}`;
   el.createDiv("pl-bar-text").setText(ctx.row.title);
+}
+
+/**
+ * Hour display: integers stay bare, fractions keep one decimal (2.5 → "2.5", 2 → "2").
+ *
+ * 工时显示：整数不带小数，分数保留一位（2.5 → "2.5"，2 → "2"）。
+ */
+function formatHours(hours: number): string {
+  return Number.isInteger(hours) ? String(hours) : String(Math.round(hours * 10) / 10);
+}
+
+/**
+ * Work-hour heatmap (fourth scheme): a thin status-colored baseline keeps the active span
+ * readable, while one cell per day carries the truth - a cell's intensity = that day's hours ÷
+ * the daily target (4 steps, capped at the target); days with no hours stay blank except a faint
+ * neutral cell for days that were touched (heading/check-in/status marker) without a recorded
+ * number, so "not filled in" never masquerades as "no work at all". Parent rows receive the
+ * rolled-up hours from attachWorkHours, so their cells show self + direct children level by level.
+ * Plan markers are intentionally absent in this scheme (it is a work-intensity view, not a plan
+ * deviation view).
+ *
+ * 工时热力（第四方案）：细状态色基线保留活跃跨度，真相由每天一格承载——格子深浅 =
+ * 当日工时 ÷ 每日目标（4 档，达到目标封顶）；没有工时的日子留空，但"出现过"的日子
+ * （标题/打卡/状态标记）画一个极淡中性格，避免"没填"被误读成"没干活"。父行读取的是
+ * attachWorkHours 逐级汇总后的工时，故格子 = 自身 + 直接子项逐级汇总。本方案刻意不画
+ * 计划标记（它是工作强度视图，不是计划偏差视图）。
+ */
+function drawHoursHeat(ctx: SchemeCtx): void {
+  const bar = ctx.bar;
+  const touched = new Set(ctx.row.touchDays);
+  const hours = ctx.row.hoursByDay;
+  // Thin baseline = the row's own actual span only; a not-started row has no actual work, so no baseline
+  // (its cells may still show child hours - a parent can be "not started" itself while its children work).
+  // 细基线只表示本行自身的实际跨度；未开始的行没有实际工作，不画基线
+  // （它的格子仍可显示子项工时——父项自身未开始、子项在干活是正常情况）。
+  if (bar && ctx.row.status !== "未开始") {
+    const base = ctx.track.createDiv("pl-hours-base");
+    base.style.left = `${ctx.leftPct(bar.start)}%`;
+    base.style.width = `${ctx.widthPct(bar.start, bar.end)}%`;
+    base.style.background = bar.color;
+    base.title = `${statusLabel(ctx.row.status)} · ${bar.hover}`;
+  }
+  // Cell days: every day with a token (including child hours rolled up into a parent whose own
+  // records start later), plus touched days within the own span (or all touched days when there is
+  // no own span). This keeps a parent's child hours visible even when the parent itself has no
+  // record that early; zero-token days stay in the set (explicit 0h).
+  // 格子日：所有带 token 的日子（含汇总到父项、但父项自身记录开始更晚的子项工时），
+  // 加上自身跨度内"出现过"的日子（无自身跨度时取全部出现过日）。这样父项自身还没记录时，
+  // 子项工时也能显示；显式 0h 留在集合里。
+  const days = new Set<number>();
+  for (const d of hours?.keys() ?? []) days.add(d);
+  if (bar) {
+    for (let d = bar.start; d <= bar.end; d++) if (touched.has(d)) days.add(d);
+  } else {
+    for (const d of touched) days.add(d);
+  }
+  for (const day of [...days].sort((a, b) => a - b)) {
+    if (day < ctx.viewStart || day > ctx.viewEnd) continue;
+    const hasToken = hours?.has(day) ?? false;
+    const value = hours?.get(day) ?? 0;
+    const isTouched = touched.has(day);
+    if (!hasToken && !isTouched) continue;
+    const cell = ctx.track.createDiv("pl-hour-cell");
+    cell.style.left = `${ctx.leftPct(day)}%`;
+    cell.style.width = `${ctx.widthPct(day, day)}%`;
+    if (value > 0) {
+      const ratio = value / ctx.dailyHours;
+      cell.addClass(`pl-hour-l${workHourLevel(value, ctx.dailyHours)}`);
+      cell.title = t("gantt.hours.cell", {
+        date: dayToString(day),
+        hours: formatHours(value),
+        target: formatHours(ctx.dailyHours),
+        percent: Math.round(ratio * 100),
+      });
+    } else if (hasToken) {
+      // An explicit 0h shares the "no hours recorded" neutral cell; the tooltip still says 0h
+      // 显式 0h 与「未填工时」共用中性灰格；悬停仍显示 0h
+      cell.addClass("pl-hour-untracked");
+      cell.title = t("gantt.hours.cell", {
+        date: dayToString(day),
+        hours: "0",
+        target: formatHours(ctx.dailyHours),
+        percent: 0,
+      });
+    } else {
+      cell.addClass("pl-hour-untracked");
+      cell.title = t("gantt.hours.cellNoHours", { date: dayToString(day) });
+    }
+  }
 }
 
 /**
@@ -249,6 +381,13 @@ export const GANTT_SCHEMES: GanttScheme[] = [
       if (ctx.bar && ctx.row.status !== "未开始") drawActualBar(ctx);
     },
   },
+  {
+    id: "hours",
+    render(ctx) {
+      ctx.track.addClass("pl-sch-hours");
+      drawHoursHeat(ctx);
+    },
+  },
 ];
 
 /**
@@ -340,25 +479,33 @@ export class GanttView extends ItemView {
    * 角色过滤保树完整：命中行连同祖先与后代显示，未命中子树整体隐藏（继承规则）
    */
   private filterRows(rows: GanttRow[]): GanttRow[] {
-    if (this.roleFilter === FILTER_ALL) return rows;
-    const match = new Set(
-      rows
-        .filter((r) =>
-          this.roleFilter === FILTER_UNCATEGORIZED
-            ? r.roles.length === 0
-            : r.roles.includes(this.roleFilter),
-        )
-        .map((r) => r.key),
-    );
-    const visible = new Set<string>();
-    for (let i = 0; i < rows.length; i++) {
-      const r = rows[i];
-      if (!match.has(r.key)) continue;
-      visible.add(r.key);
-      for (let d = 0; d < r.depth; d++) visible.add(pathKey(r.path.slice(0, d + 1)));
-      for (let j = i + 1; j < rows.length && rows[j].depth > r.depth; j++) visible.add(rows[j].key);
+    let filtered = rows;
+    if (this.roleFilter !== FILTER_ALL) {
+      const match = new Set(
+        rows
+          .filter((r) =>
+            this.roleFilter === FILTER_UNCATEGORIZED
+              ? r.roles.length === 0
+              : r.roles.includes(this.roleFilter),
+          )
+          .map((r) => r.key),
+      );
+      const visible = new Set<string>();
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        if (!match.has(r.key)) continue;
+        visible.add(r.key);
+        for (let d = 0; d < r.depth; d++) visible.add(pathKey(r.path.slice(0, d + 1)));
+        for (let j = i + 1; j < rows.length && rows[j].depth > r.depth; j++) visible.add(rows[j].key);
+      }
+      filtered = rows.filter((r) => visible.has(r.key));
     }
-    return rows.filter((r) => visible.has(r.key));
+    if (!this.plugin.settings.hideCompleted) return filtered;
+    // Completed filter composes with the role filter; both preserve the tree (ancestors of
+    // active rows stay, completed-only subtrees disappear)
+    // 已完成过滤与角色过滤叠加；两者都保树（活跃行的祖先保留，纯已完成子树隐藏）
+    const kept = keepKeysHidingCompleted(filtered);
+    return filtered.filter((r) => kept.has(r.key));
   }
 
   /**
@@ -472,6 +619,20 @@ export class GanttView extends ItemView {
       this.render();
     };
 
+    // Hide completed: persisted in plugin settings; disabled during sort (sorting must cover all
+    // rows, and the role filter is disabled there for the same reason)
+    // 隐藏已完成：持久化在插件设置；排序期间禁用（排序要覆盖全部行，角色过滤同理）
+    const hideDoneLabel = toolbar.createEl("label", { cls: "pl-check" });
+    const hideDoneBox = hideDoneLabel.createEl("input", { type: "checkbox" });
+    hideDoneBox.checked = this.plugin.settings.hideCompleted;
+    hideDoneBox.disabled = this.sortMode;
+    hideDoneLabel.createSpan({ text: t("gantt.filter.hideCompleted") });
+    hideDoneBox.onchange = () => {
+      this.plugin.settings.hideCompleted = hideDoneBox.checked;
+      void this.plugin.saveSettings();
+      this.render();
+    };
+
     const todayBtn = toolbar.createEl("button", { text: t("gantt.btn.today") });
     todayBtn.onclick = () => this.scrollToToday();
 
@@ -544,6 +705,9 @@ export class GanttView extends ItemView {
     // 当前方案（设置是唯一事实源；未知 id 回落默认）
     const scheme =
       GANTT_SCHEMES.find((s) => s.id === this.plugin.settings.ganttScheme) ?? GANTT_SCHEMES[0];
+    // Heatmap divisor: one clamp per render, shared by every row
+    // 热力除数：每次渲染夹紧一次，全行共用
+    const dailyHours = clampDailyWorkHours(this.plugin.settings.dailyWorkHours);
 
     // ---- Timeline range (one week padded on both ends; rows without dates that never started are excluded) ----
     // ---- 时间轴范围（前后各留一周；未开始无日期的行不参与） ----
@@ -763,6 +927,22 @@ export class GanttView extends ItemView {
         label.createSpan({ cls: "pl-caret" });
       }
       const title = label.createSpan({ cls: "pl-title", text: it.title });
+      // Row status action: one click writes today's `完成` / `重开` content line under this item
+      // (the same weekly-note write channel as the Gantt cell click). Hidden during sort mode,
+      // where ledger/weekly-note writes would interrupt the pending row order.
+      // 行状态操作：一键把今天的 `完成` / `重开` 内容行写到本项下
+      // （与甘特点击日格同一周记写通道）。排序模式隐藏——写回会打断待写行序。
+      if (!this.sortMode) {
+        const isDone = it.status === "已完成";
+        label.addClass("pl-has-status");
+        const statusBtn = label.createEl("button", { cls: "pl-row-status" });
+        statusBtn.title = isDone ? t("gantt.row.reopen") : t("gantt.row.markDone");
+        setIcon(statusBtn, isDone ? "rotate-ccw" : "check");
+        statusBtn.onclick = (ev) => {
+          ev.stopPropagation();
+          void this.plugin.toggleItemDone(it);
+        };
+      }
       // {sortDone} shares the key with the sort button (gantt.btn.sortDone); type/status are display
       // surface: typeLabel/statusLabel mapping, zh = canonical value verbatim. The project
       // name passes through as the data word, except the canonical uncategorized word, which is display
@@ -790,7 +970,7 @@ export class GanttView extends ItemView {
           : t("gantt.title.clickHint"));
       // Pause row-title editing / timeline row-adding entries during sort (ledger/weekly-note writes would interrupt the pending row order)
       // 排序期间暂停行标题编辑/时间轴补行入口（写台账/周记会打断待写行序）
-      if (!this.sortMode) label.onclick = () => this.plugin.openEditModal(it);
+      if (!this.sortMode) label.onclick = () => void this.plugin.openEditModal(it);
 
       const track = row.createDiv("pl-track");
       track.style.width = `${trackWidth}px`;
@@ -816,6 +996,10 @@ export class GanttView extends ItemView {
           end: it.planEnd !== undefined ? parseDay(it.planEnd) : undefined,
         },
         today: todayDay,
+        hoursByDay: it.hoursByDay,
+        dailyHours,
+        viewStart: this.viewStart,
+        viewEnd: this.viewEnd,
         track,
         leftPct,
         widthPct,

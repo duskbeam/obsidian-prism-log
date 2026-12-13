@@ -39,6 +39,29 @@
 .pl-search {
   min-width: 160px;
 }
+/* Toolbar inline checkbox (hide completed): compact label + native checkbox */
+/* 工具栏内联复选框（隐藏已完成）：紧凑标签 + 原生复选框 */
+.pl-toolbar .pl-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.9em;
+  color: var(--text-muted);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+.pl-toolbar .pl-check input[type="checkbox"] {
+  /* The toolbar's generic input rule sets height: 26px; keep the checkbox square instead of a
+     tall rectangle (16×16 matches Obsidian's default checkbox width)
+     工具栏通用 input 规则会设 height: 26px；复选框固定为方形而不是高矩形
+     （16×16 与 Obsidian 默认复选框宽度一致） */
+  width: 16px;
+  height: 16px;
+  min-height: 16px;
+  flex: 0 0 16px;
+  margin: 0;
+}
 /* Shallow settings entry: gear at the toolbar's top-right (the original deep path 「设置 → 第三方插件」 is kept)
 
    设置浅入口：工具行右上角齿轮（原「设置 → 第三方插件」深路径保留） */
@@ -304,6 +327,59 @@
   border-color: rgba(229, 57, 53, 0.65);
   background: rgba(229, 57, 53, 0.1);
 }
+/* Work-hour heatmap (fourth scheme): thin status baseline for the active span + one cell per day.
+   Five equal intensity steps (20/40/60/80/100% of the accent color); days without recorded hours
+   stay blank, and touched days without an hour token get a 10% neutral gray cell.
+   工时热力（第四方案）：细状态基线表示活跃跨度 + 每天一格。
+   五个等间隔强度档（强调色 20/40/60/80/100%）；没有工时的日子留空，
+   有记录但未填工时的日子画 10% 中性灰格。 */
+.pl-hours-base {
+  position: absolute;
+  top: 50%;
+  height: 3px;
+  border-radius: 2px;
+  transform: translateY(-50%);
+  opacity: 0.5;
+  cursor: pointer;
+}
+.pl-hour-cell {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  box-sizing: border-box;
+  border-left: 1px solid transparent;
+  border-right: 1px solid transparent;
+  border-radius: 3px;
+  background-clip: padding-box;
+  cursor: pointer;
+}
+.pl-hour-cell:hover {
+  filter: brightness(1.12);
+}
+.pl-hour-l1 {
+  background-color: var(--interactive-accent);
+  opacity: 0.2;
+}
+.pl-hour-l2 {
+  background-color: var(--interactive-accent);
+  opacity: 0.4;
+}
+.pl-hour-l3 {
+  background-color: var(--interactive-accent);
+  opacity: 0.6;
+}
+.pl-hour-l4 {
+  background-color: var(--interactive-accent);
+  opacity: 0.8;
+}
+.pl-hour-l5 {
+  background-color: var(--interactive-accent);
+  opacity: 1;
+}
+.pl-hour-untracked {
+  background-color: var(--text-faint);
+  opacity: 0.1;
+}
 /* Collapse caret for the tree indent (parent rows); childless rows use an equally-wide empty placeholder for alignment
 
    树形缩进的折叠箭头（父项行）；无子项行用同宽空占位对齐 */
@@ -342,6 +418,52 @@
    行标题可点击：进入编辑工作项弹窗 */
 .pl-item-row .pl-label {
   cursor: pointer;
+}
+/* Reserve room for the hover status action so the ellipsis never runs under it */
+/* 给悬停状态按钮留位，省略号不会钻到按钮下面 */
+.pl-item-row .pl-label.pl-has-status {
+  padding-right: 30px;
+}
+/* Row status action: appears on row hover (always visible on touch devices), one click writes
+   today's done/reopen line; the icon flips with the derived status.
+
+   行状态按钮：行悬停时出现（触屏设备常驻可见），一键写入今天的完成/重开行；
+   图标随推导状态翻转。 */
+.pl-item-row .pl-row-status {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 2px;
+  border: none;
+  border-radius: 4px;
+  background: var(--background-primary);
+  color: var(--text-faint);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 80ms ease, color 80ms ease, background 80ms ease;
+}
+.pl-item-row:hover .pl-row-status,
+.pl-item-row .pl-row-status:focus-visible {
+  opacity: 1;
+}
+.pl-item-row .pl-row-status:hover {
+  color: var(--text-accent);
+  background: var(--background-modifier-hover);
+}
+.pl-item-row .pl-row-status .svg-icon {
+  width: 14px;
+  height: 14px;
+}
+@media (hover: none) {
+  .pl-item-row .pl-row-status {
+    opacity: 0.6;
+  }
 }
 
 /* ---------- Gantt reorder mode (handle drag restricted to same level, ledger row order written back once on exit) ---------- */
@@ -555,6 +677,97 @@
   font-size: 1em;
   color: var(--text-muted);
   margin-top: 1px;
+}
+
+/* ---------- First-run welcome / setup modal ---------- */
+/* ---------- 首启欢迎 / 初始化弹窗 ---------- */
+.prismlog-welcome-modal {
+  /* Same font governance as the three views / create modal (--pl-scale written by main.ts) */
+  /* 与三视图 / 新建弹窗同口径的字号治理（--pl-scale 由 main.ts 写入） */
+  font-size: calc(var(--font-text-size, 16px) * var(--pl-scale, 1));
+  /* Never exceed the viewport on narrow screens (mobile / split panes) */
+  /* 窄屏（移动端 / 分屏）不超出视口 */
+  min-width: min(30em, 90vw);
+  max-width: min(36em, 92vw);
+}
+.prismlog-welcome-modal .pl-welcome-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.prismlog-welcome-modal .pl-welcome-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.4em;
+  height: 2.4em;
+  border-radius: 10px;
+  color: var(--text-on-accent);
+  background: var(--interactive-accent);
+}
+.prismlog-welcome-modal .pl-welcome-icon .svg-icon {
+  width: 1.3em;
+  height: 1.3em;
+}
+.prismlog-welcome-modal .pl-welcome-head-text {
+  min-width: 0;
+}
+.prismlog-welcome-modal h2 {
+  margin: 0 0 4px;
+  font-size: 1.35em;
+}
+.prismlog-welcome-modal .pl-welcome-intro {
+  margin: 0;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+.prismlog-welcome-modal .pl-welcome-files {
+  margin: 2px 0 14px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  font-size: 0.9em;
+}
+.prismlog-welcome-modal .pl-welcome-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+.prismlog-welcome-modal .pl-welcome-step {
+  padding: 9px 11px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  background: var(--background-secondary);
+}
+.prismlog-welcome-modal .pl-welcome-step-title {
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+.prismlog-welcome-modal .pl-welcome-step-desc {
+  color: var(--text-muted);
+  font-size: 0.9em;
+  line-height: 1.45;
+}
+.prismlog-welcome-modal .pl-welcome-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+.prismlog-welcome-modal .pl-welcome-dismiss {
+  margin-top: 8px;
+  color: var(--text-faint);
+  font-size: 0.8em;
+  text-align: right;
+}
+/* Settings-page re-entry button (inside the install-help block) */
+/* 设置页重入按钮（安装帮助块内） */
+.pl-setting-guide-btn {
+  margin-top: 8px;
 }
 
 /* ---------- Create/edit work-item modal (redo) ---------- */

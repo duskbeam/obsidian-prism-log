@@ -97,6 +97,7 @@ const en = {
   "gantt.hover.onTime": "On time",
   "gantt.hours.cell": "{date} · {hours}h / {target}h ({percent}%)",
   "gantt.hours.cellNoHours": "{date} · logged, no hours filled in",
+  "gantt.hours.dayFull": "{date} · day total {hours}h / target {target}h — target reached",
   "gantt.scale.week": "Scale: Week",
   "gantt.scale.month": "Scale: Month",
   // {role} receives the sentinel display word or a role name (value/label separation)
@@ -278,6 +279,7 @@ const zh: Record<keyof typeof en, string> = {
   "gantt.hover.onTime": "按期完成",
   "gantt.hours.cell": "{date} · {hours}h / {target}h（{percent}%）",
   "gantt.hours.cellNoHours": "{date} · 有记录，未填工时",
+  "gantt.hours.dayFull": "{date} · 当日合计 {hours}h / 目标 {target}h，已达标",
   "gantt.scale.week": "刻度：周",
   "gantt.scale.month": "刻度：月",
   "gantt.filter.role": "角色：{role}",

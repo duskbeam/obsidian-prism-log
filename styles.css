@@ -199,6 +199,23 @@
   color: var(--text-accent);
   font-weight: 700;
 }
+/* Work-hour heatmap: the day's total reached the daily target - a small check in the corner,
+   with the real total in the tooltip
+
+   工时热力：当日工时合计达到目标——右下角小对勾，悬停显示真实合计 */
+.pl-day.pl-day-full {
+  position: relative;
+}
+.pl-day.pl-day-full::after {
+  content: "✓";
+  position: absolute;
+  right: 2px;
+  bottom: -1px;
+  font-size: 0.85em;
+  line-height: 1;
+  font-weight: 700;
+  color: var(--interactive-accent);
+}
 /* Hover cross-positioning: besides the row background (horizontal), a faint vertical band for the hovered day column (vertical), on the bottom layer so bars are not blocked
 
    悬停交叉定位：行底色（横向）之外补当日列淡色竖带（纵向），置底层不挡横条 */
@@ -1450,4 +1467,11 @@
   margin-left: 8px;
   font-size: 0.8em;
   color: var(--text-faint);
+}
+
+/* First-run startup Notice action button (non-blocking setup hint; opens the wizard)
+
+   首启启动 Notice 的行动按钮（不阻塞的初始化提示；点开向导） */
+.pl-setup-notice-btn {
+  margin-left: 8px;
 }

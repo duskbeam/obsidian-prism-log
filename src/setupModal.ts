@@ -3,8 +3,8 @@
  *
  * Two modes share one layout:
  * - setup: first enable with no data files. The user picks the data file language; closing the
- *   dialog continues with the current selection (no half-initialized state, no repeated prompting
- *   on every launch).
+ *   dialog is a cancel - nothing is created and the wizard is offered again on the next active
+ *   use of a data surface (or from the command palette). Only "Get started" commits.
  * - guide: opened later from the command palette or the settings page. Shows the current data
  *   files and the same usage introduction; no language switch happens here (changing the setting
  *   never converts existing files).
@@ -12,8 +12,9 @@
  * 首启欢迎 / 初始化弹窗（以及手动重开的「欢迎向导」）。
  *
  * 两种模式共用一套布局：
- * - setup：首次启用且没有任何数据文件时。用户选择数据文件语言；直接关闭按当前选择继续
- *   （不留半初始化状态，也不会每次启动重复打扰）。
+ * - setup：首次启用且没有任何数据文件时。用户选择数据文件语言；关闭弹窗 = 取消——
+ *   不创建任何文件，下次主动使用数据功能（或从命令面板）时再次提供向导。
+ *   只有「开始使用」才会落定。
  * - guide：之后从命令面板或设置页打开。显示当前数据文件与同一套用法介绍；这里不改语言
  *   （改设置不会转换既有文件）。
  */
@@ -184,27 +185,24 @@ class SetupModal extends Modal {
   }
 
   onClose(): void {
-    // Dismissal (X / Esc / click outside): setup continues with the current selection, so the
-    // plugin never stays half-initialized and the dialog never nags on every launch. Guide mode
-    // just closes.
-    // 直接关闭（X / Esc / 点外部）：setup 按当前选择继续，插件不会停在半初始化状态，
-    // 也不会每次启动重复打扰；向导模式只关闭。
+    // Dismissal (X / Esc / click outside) is a cancel in both modes: nothing is created and the
+    // setup flag stays false, so the next active use offers the wizard again. Only "Get started"
+    // (finish with a result) commits.
+    // 直接关闭（X / Esc / 点外部）在两种模式下都算取消：不创建任何文件、初始化标记保持 false，
+    // 下次主动使用数据功能时再次提供向导。只有「开始使用」（带结果 finish）才落定。
     if (!this.finished) {
       this.finished = true;
-      this.onDone(
-        this.opts.mode === "setup"
-          ? { language: this.language, openGantt: this.openGantt }
-          : null,
-      );
+      this.onDone(null);
     }
     this.contentEl.empty();
   }
 }
 
 /**
- * Opens the dialog and resolves with its result (null = guide mode closed without opening Gantt).
+ * Opens the dialog and resolves with its result (null = closed without committing; in setup mode
+ * that means cancelled, so the caller must not create any file).
  *
- * 打开弹窗并返回结果（null = 向导模式关闭且未打开甘特图）。
+ * 打开弹窗并返回结果（null = 未落定就关闭；setup 模式下即取消，调用方不得创建任何文件）。
  */
 export function openSetupModal(
   app: App,

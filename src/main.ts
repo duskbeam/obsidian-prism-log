@@ -402,6 +402,14 @@ export default class PrismLogPlugin extends Plugin {
    * 设置页实例引用：语言切换后重建 display()（与 addSettingTab 同一实例）
    */
   private settingTab: PrismLogSettingTab | null = null;
+  /**
+   * First-run wizard open guard: commands fired while the dialog is already up do not stack a
+   * second modal (the later call just aborts, exactly like a cancelled dialog).
+   *
+   * 首启向导打开守卫：弹窗已开时重复触发的命令不再叠第二个弹窗
+   * （后到的调用与「取消」同效，直接中止）。
+   */
+  private setupWizardOpen = false;
 
   async onload(): Promise<void> {
     // loadData's result is filtered through sanitizeLoadedSettings before merging - the own "__proto__" key
@@ -676,7 +684,12 @@ export default class PrismLogPlugin extends Plugin {
     this.addCommand({
       id: "create-work-item",
       name: t("main.cmd.createWorkItem"),
-      callback: () => void this.openCreateModal(),
+      callback: () => {
+        void (async () => {
+          if (!(await this.ensureSetupForActiveUse())) return;
+          await this.openCreateModal();
+        })();
+      },
     });
     this.addCommand({
       id: "open-gantt-view",
@@ -709,6 +722,7 @@ export default class PrismLogPlugin extends Plugin {
       name: t("main.cmd.jumpToTodaySection"),
       callback: () => {
         void (async () => {
+          if (!(await this.ensureSetupForActiveUse())) return;
           const ref = await openTodaySection(this.app);
           await openAtLine(this.app, ref.path, ref.line, ref.ch);
           // Landing flash: after the jump completes, the target line highlights and fades over 1 second
@@ -741,7 +755,10 @@ export default class PrismLogPlugin extends Plugin {
         // 标题文本非空（`### ` 后无字的裸井号不算）
         if (!/^(#{3,6})\s+(.+)$/.test(line)) return false;
         if (checking) return true;
-        void this.registerHeadingFromEditor(editor, file);
+        void (async () => {
+          if (!(await this.ensureSetupForActiveUse())) return;
+          await this.registerHeadingFromEditor(editor, file);
+        })();
       },
     });
 
@@ -759,6 +776,7 @@ export default class PrismLogPlugin extends Plugin {
       name: t("main.cmd.cleanupCurrentJournal"),
       callback: () => {
         void (async () => {
+          if (!(await this.ensureSetupForActiveUse())) return;
           const file = this.app.workspace.getActiveFile();
           if (!file || !isScopedWeekNotePath(file.path)) {
             new Notice(t("main.notice.cleanupNotJournal"));
@@ -785,6 +803,7 @@ export default class PrismLogPlugin extends Plugin {
       name: t("main.cmd.correctLedgerNumbers"),
       callback: () => {
         void (async () => {
+          if (!(await this.ensureSetupForActiveUse())) return;
           try {
             const r = await ledgerCorrectNumbers(this.app);
             const errors = r.issues.filter(
@@ -841,40 +860,114 @@ export default class PrismLogPlugin extends Plugin {
   /**
    * Startup data-file self-check + first-run setup:
    * - old user (any data file exists, flag missing) -> mark completed silently, ensure config;
-   * - fresh install (no data file, flag false) -> welcome dialog: choose language, then create
-   *   config + ledger and optionally open the Gantt;
+   * - fresh install (no data file, flag false) -> a non-blocking Notice only; the wizard opens on
+   *   the Notice action or the first active use of a data surface, never on its own;
    * - completed -> ensure config only (same as before).
    *
    * 启动数据文件自检 + 首启初始化：
    * - 老用户（已有任一数据文件、标记缺失）→ 静默标记完成，确保配置文件；
-   * - 全新安装（无数据文件、标记 false）→ 欢迎弹窗：选语言，随后创建配置 + 台账，
-   *   可选打开甘特图；
+   * - 全新安装（无数据文件、标记 false）→ 只发一条不抢焦点的 Notice：向导由 Notice 按钮
+   *   或首次主动使用数据功能时打开，启动本身不再弹窗；
    * - 已完成 → 只确保配置文件（同原行为）。
    */
   private async runStartupSetup(): Promise<void> {
     if (!this.settings.setupCompleted) {
-      const present = this.dataFilePresence();
-      if (!shouldShowFirstRunSetup(this.settings.setupCompleted, present)) {
+      if (!this.needsFirstRunSetup()) {
         // Existing data surface: never prompt, never rename/convert; record the migration once.
         // 已有数据面：不弹窗、不改名/不转换；只记录一次迁移完成。
         this.settings.setupCompleted = true;
         await this.saveSettings();
       } else {
-        const uiLocale = resolveUiLocale(this.settings.interfaceLanguage);
-        const result = await openSetupModal(this.app, {
-          mode: "setup",
-          initialLanguage: defaultSetupLanguage(uiLocale),
-          uiScale: uiScaleRatio(this.settings.uiScale),
-        });
-        // Setup mode always resolves (dismiss = current selection); the guard is for type safety.
-        // setup 模式总会返回（直接关闭 = 当前选择）；此守卫只用于类型收窄。
-        if (result) {
-          await this.applySetupResult(result);
-          return;
-        }
+        this.showSetupNotice();
+        return;
       }
     }
     await this.ensureConfigWithNotice();
+  }
+
+  /**
+   * True while setup has not been completed and neither data file exists - the only state in
+   * which the first-run wizard may be offered.
+   *
+   * 初始化尚未完成、且两个数据文件都不存在时为真——只有此状态才提供首启向导。
+   */
+  private needsFirstRunSetup(): boolean {
+    return shouldShowFirstRunSetup(this.settings.setupCompleted, this.dataFilePresence());
+  }
+
+  /**
+   * Non-blocking startup hint (no focus steal, auto-dismisses): a Notice with a button that
+   * opens the wizard. Dismissing the wizard afterwards cancels setup; nothing is created until
+   * "Get started".
+   *
+   * 启动时不抢焦点、会自动消失的提示：Notice 带一个打开向导的按钮。之后关闭向导 = 取消初始化，
+   * 未点「开始使用」前不创建任何文件。
+   */
+  private showSetupNotice(): void {
+    const notice = new Notice(t("setup.notice.later"), 15000);
+    const open = notice.noticeEl.createEl("button", {
+      text: t("setup.guide.open"),
+      cls: "pl-setup-notice-btn",
+    });
+    open.addEventListener("click", () => {
+      notice.hide();
+      void this.openSetupWizard();
+    });
+  }
+
+  /**
+   * Opens the first-run wizard; resolves true only when the user presses "Get started". Closing
+   * the dialog (X / Esc / outside click) is a cancel: no file is created, setupCompleted stays
+   * false, and the next active use offers the wizard again. A second trigger while the dialog is
+   * already up aborts like a cancel (no stacked modals).
+   *
+   * 打开首启向导；仅当用户点「开始使用」完成初始化时返回 true。关闭弹窗（X / Esc / 点外部）
+   * = 取消：不创建文件、setupCompleted 保持 false，下次主动使用数据功能时再次提供向导。
+   * 弹窗已开时的重复触发与取消同效（不叠弹窗）。
+   */
+  private async openSetupWizard(): Promise<boolean> {
+    if (this.setupWizardOpen) return false;
+    if (!this.needsFirstRunSetup()) {
+      // Data appeared in the meantime (e.g. created outside the plugin): treat as an old user.
+      // 期间出现了数据文件（如插件外创建）：按老用户处理。
+      if (!this.settings.setupCompleted) {
+        this.settings.setupCompleted = true;
+        await this.saveSettings();
+      }
+      await this.ensureConfigWithNotice();
+      return true;
+    }
+    this.setupWizardOpen = true;
+    try {
+      const uiLocale = resolveUiLocale(this.settings.interfaceLanguage);
+      const result = await openSetupModal(this.app, {
+        mode: "setup",
+        initialLanguage: defaultSetupLanguage(uiLocale),
+        uiScale: uiScaleRatio(this.settings.uiScale),
+      });
+      if (!result) return false;
+      await this.applySetupResult(result);
+      return true;
+    } finally {
+      this.setupWizardOpen = false;
+    }
+  }
+
+  /**
+   * Gate for commands that need the data surface: on a fresh install the wizard is offered first
+   * and the command continues only after the user finishes setup (a cancel aborts the command).
+   *
+   * 数据功能入口的闸门：全新安装先提供向导，用户完成初始化后命令才继续（取消则命令中止）。
+   */
+  private async ensureSetupForActiveUse(): Promise<boolean> {
+    if (this.settings.setupCompleted) return true;
+    if (!this.needsFirstRunSetup()) {
+      this.settings.setupCompleted = true;
+      await this.saveSettings();
+      await this.ensureConfigWithNotice();
+      return true;
+    }
+    return this.openSetupWizard();
   }
 
   /**
@@ -947,9 +1040,10 @@ export default class PrismLogPlugin extends Plugin {
    * （用法介绍 + 当前文件；不改语言）。
    */
   openSetupGuide(): void {
-    const present = this.dataFilePresence();
-    if (!this.settings.setupCompleted && !present.ledger && !present.config) {
-      void this.runStartupSetup();
+    if (this.needsFirstRunSetup()) {
+      // Explicit re-entry on an uninitialized vault: same wizard, still commit-only.
+      // 未初始化库的显式重入：同一个向导，仍然只有「开始使用」才落定。
+      void this.openSetupWizard();
       return;
     }
     // Show the actually resolved names (per-file legacy fallback), not just the setting -
@@ -1599,6 +1693,9 @@ export default class PrismLogPlugin extends Plugin {
    * 激活三视图之一（public：状态栏 ⏰ 徽标点击打开甘特图）
    */
   async activateView(type: string): Promise<void> {
+    // Data-surface gate: a fresh install gets the wizard first; a cancel aborts the open.
+    // 数据面闸门：全新安装先过向导；取消则不开视图。
+    if (!(await this.ensureSetupForActiveUse())) return;
     const { workspace } = this.app;
     const existing = workspace.getLeavesOfType(type);
     // When opening fresh, put it in a main-workspace tab: wide views like the Gantt do not work in the sidebar

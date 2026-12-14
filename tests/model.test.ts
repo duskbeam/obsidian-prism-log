@@ -19,6 +19,7 @@ import {
   collectLogRefs,
   computeInsertPosition,
   countRoleHits,
+  dayHourTotals,
   dayToString,
   deriveStatus,
   filterRemindedToday,
@@ -3462,6 +3463,69 @@ test("work hours roll up level by level: row = own + direct children (child heat
   // 附加操作返回新行；合并输出保持不动
   assert.equal(base.find((r) => r.title === "工作流F")?.hoursByDay, undefined);
   assert.notEqual(rows, base);
+});
+
+const UNTIMED_CHILD_BODY = [
+  "# 20261109~20261115（2026W46）",
+  "",
+  "## 20261109（星期一）",
+  "### Project Alpha",
+  "#### 工作流F",
+  "- 只写了进展，没有填工时",
+].join("\n");
+
+test("subtree touch days roll up: a parent keeps a child's recorded-but-untimed day", () => {
+  const days = parseJournalWeek(
+    "Prism Log/20261109-20261115.md",
+    "20261109-20261115",
+    MON,
+    UNTIMED_CHILD_BODY,
+    journalKeys(),
+  );
+  const rows = attachWorkHours(mergeLedgerJournal(ledgerItems(), days, parseDay("2026-11-09")), days);
+  const find = (title: string) => rows.find((r) => r.title === title)!;
+  // No hour token anywhere: the heat layer has no hours, but the day is still "touched"
+  // 全周无工时 token：热力层没有工时，但这一天仍算「出现过」
+  assert.equal(find("工作流F").hoursByDay?.size, 0);
+  assert.deepEqual(find("工作流F").subtreeTouchDays, [MON]);
+  assert.equal(find("Project Alpha").hoursByDay?.size, 0);
+  assert.deepEqual(find("Project Alpha").subtreeTouchDays, [MON]);
+  // A root that never appears in the journal stays untouched
+  // 周记里从未出现的根项保持空
+  assert.deepEqual(find("Project Gamma").subtreeTouchDays, []);
+  // Own + descendants union on the hours fixture (parent covers all child days)
+  // 工时夹具上的自身 + 后代并集（父项覆盖全部子项日）
+  const hoursDays = parseHoursWeek();
+  const hoursRows = attachWorkHours(
+    mergeLedgerJournal(ledgerItems(), hoursDays, parseDay("2026-11-11")),
+    hoursDays,
+  );
+  const findHours = (title: string) => hoursRows.find((r) => r.title === title)!;
+  assert.deepEqual(findHours("工作流F").subtreeTouchDays, [MON, MON + 1]);
+  assert.deepEqual(findHours("Project Alpha").subtreeTouchDays, [MON, MON + 1, MON + 2]);
+  assert.deepEqual(findHours("Workstream D").subtreeTouchDays, [MON]);
+});
+
+test("day hour totals sum depth-0 rows only (descendants are already rolled up)", () => {
+  const days = parseHoursWeek();
+  const rows = attachWorkHours(
+    mergeLedgerJournal(ledgerItems(), days, parseDay("2026-11-11")),
+    days,
+  );
+  const totals = dayHourTotals(rows);
+  // MON: Project Alpha 6 (0 own + 工作流F 4 + Workstream D 2) + Project Gamma 1 = 7
+  // MON：Project Alpha 6（自身 0 + 工作流F 4 + Workstream D 2）+ Project Gamma 1 = 7
+  assert.equal(totals.get(MON), 7);
+  // TUE: Project Alpha 3 (工作流F) / WED: Project Alpha 1 (own line)
+  // 周二：Project Alpha 3（工作流F）/ 周三：Project Alpha 1（自身行）
+  assert.equal(totals.get(MON + 1), 3);
+  assert.equal(totals.get(MON + 2), 1);
+  // Adding the child rows separately would give 13 on MON; depth-0 only keeps every hour once.
+  // 若把子行也加进去，MON 会是 13；只加第一层则每小时只计一次。
+  assert.notEqual(totals.get(MON), 13);
+  // Days without any token are absent (not zero-filled)
+  // 无任何 token 的日子不出现（不补 0）
+  assert.equal(totals.has(MON + 3), false);
 });
 
 test("work hours do not alter status derivation (marker words still decide)", () => {

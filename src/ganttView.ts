@@ -10,6 +10,7 @@ import { listJoin, statusLabel, t, typeLabel, type TranslationKey } from "./i18n
 import type PrismLogPlugin from "./main";
 import { flashLine } from "./editorDecor";
 import {
+  dayHourTotals,
   dayToString,
   keepKeysHidingCompleted,
   parseDay,
@@ -215,19 +216,24 @@ function formatHours(hours: number): string {
  * the daily target (4 steps, capped at the target); days with no hours stay blank except a faint
  * neutral cell for days that were touched (heading/check-in/status marker) without a recorded
  * number, so "not filled in" never masquerades as "no work at all". Parent rows receive the
- * rolled-up hours from attachWorkHours, so their cells show self + direct children level by level.
- * Plan markers are intentionally absent in this scheme (it is a work-intensity view, not a plan
- * deviation view).
+ * rolled-up hours and touched days from attachWorkHours, so their cells show self + direct
+ * children level by level - a parent keeps the neutral cell of a child that recorded work
+ * without filling hours. Plan markers are intentionally absent in this scheme (it is a
+ * work-intensity view, not a plan deviation view).
  *
  * 工时热力（第四方案）：细状态色基线保留活跃跨度，真相由每天一格承载——格子深浅 =
  * 当日工时 ÷ 每日目标（4 档，达到目标封顶）；没有工时的日子留空，但"出现过"的日子
  * （标题/打卡/状态标记）画一个极淡中性格，避免"没填"被误读成"没干活"。父行读取的是
- * attachWorkHours 逐级汇总后的工时，故格子 = 自身 + 直接子项逐级汇总。本方案刻意不画
- * 计划标记（它是工作强度视图，不是计划偏差视图）。
+ * attachWorkHours 逐级汇总后的工时与触达日，故格子 = 自身 + 直接子项逐级汇总——
+ * 子项有记录但没填工时时，父行同样保留中性灰格。本方案刻意不画计划标记
+ * （它是工作强度视图，不是计划偏差视图）。
  */
 function drawHoursHeat(ctx: SchemeCtx): void {
   const bar = ctx.bar;
-  const touched = new Set(ctx.row.touchDays);
+  // Touched days include descendants (attachWorkHours rollup), so a parent row keeps the neutral
+  // cell of a child that recorded work without filling hours.
+  // 出现过日含后代（attachWorkHours 汇总）：子项有记录但没填工时时，父行也保留中性灰格。
+  const touched = new Set(ctx.row.subtreeTouchDays ?? ctx.row.touchDays);
   const hours = ctx.row.hoursByDay;
   // Thin baseline = the row's own actual span only; a not-started row has no actual work, so no baseline
   // (its cells may still show child hours - a parent can be "not started" itself while its children work).
@@ -241,19 +247,15 @@ function drawHoursHeat(ctx: SchemeCtx): void {
     base.title = `${statusLabel(ctx.row.status)} · ${bar.hover}`;
   }
   // Cell days: every day with a token (including child hours rolled up into a parent whose own
-  // records start later), plus touched days within the own span (or all touched days when there is
-  // no own span). This keeps a parent's child hours visible even when the parent itself has no
-  // record that early; zero-token days stay in the set (explicit 0h).
+  // records start later), plus every touched day (own + descendants), not clipped to the row's own
+  // span - rolled-up hours already show outside it, so the neutral cells follow the same rule.
+  // Zero-token days stay in the set (explicit 0h).
   // 格子日：所有带 token 的日子（含汇总到父项、但父项自身记录开始更晚的子项工时），
-  // 加上自身跨度内"出现过"的日子（无自身跨度时取全部出现过日）。这样父项自身还没记录时，
-  // 子项工时也能显示；显式 0h 留在集合里。
+  // 加上所有出现过日（自身 + 后代），不按本行自身跨度裁剪——汇总工时本来就能显示在跨度外，
+  // 灰格按同一规则；显式 0h 留在集合里。
   const days = new Set<number>();
   for (const d of hours?.keys() ?? []) days.add(d);
-  if (bar) {
-    for (let d = bar.start; d <= bar.end; d++) if (touched.has(d)) days.add(d);
-  } else {
-    for (const d of touched) days.add(d);
-  }
+  for (const d of touched) days.add(d);
   for (const day of [...days].sort((a, b) => a - b)) {
     if (day < ctx.viewStart || day > ctx.viewEnd) continue;
     const hasToken = hours?.has(day) ?? false;
@@ -708,6 +710,12 @@ export class GanttView extends ItemView {
     // Heatmap divisor: one clamp per render, shared by every row
     // 热力除数：每次渲染夹紧一次，全行共用
     const dailyHours = clampDailyWorkHours(this.plugin.settings.dailyWorkHours);
+    // Calendar-header day totals (work-hour heatmap only): sum the depth-0 rows, whose rolled-up
+    // maps already contain every descendant, so each hour is counted exactly once. Computed from
+    // the full tree (this.rows), so role/hide-completed filters never change the day's fact.
+    // 日历表头当日总计（仅工时热力）：把所有第一层行相加——第一层的汇总映射已含全部后代，
+    // 每小时正好计一次。取完整树（this.rows）计算，角色过滤/隐藏已完成不影响「当天事实」。
+    const dayTotals = scheme.id === "hours" ? dayHourTotals(this.rows) : null;
 
     // ---- Timeline range (one week padded on both ends; rows without dates that never started are excluded) ----
     // ---- 时间轴范围（前后各留一周；未开始无日期的行不参与） ----
@@ -805,6 +813,17 @@ export class GanttView extends ItemView {
       const dow = new Date(d * 86400000).getUTCDay();
       if (dow === 0 || dow === 6) cell.addClass("pl-weekend");
       if (s === today) cell.addClass("pl-today");
+      // Reached the daily target: small check in the corner + tooltip with the real total
+      // 当日达标：右下角小对勾 + 悬停显示真实合计
+      const total = dayTotals?.get(d);
+      if (total !== undefined && total >= dailyHours) {
+        cell.addClass("pl-day-full");
+        cell.title = t("gantt.hours.dayFull", {
+          date: s,
+          hours: formatHours(total),
+          target: formatHours(dailyHours),
+        });
+      }
       dayHeaderCells.set(d, cell);
     }
 

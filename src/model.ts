@@ -2786,25 +2786,60 @@ export function buildWorkHours(days: JournalDay[]): Map<string, Map<number, numb
  * its own hours + every direct child's heat (each child's heat already contains its own descendants,
  * so this is the "self + direct children" rule applied level by level). Rows are DFS pre-order
  * (ancestors first); walking in reverse guarantees children are complete before their parent is
- * summed. Returns new row objects (the input rows are not mutated).
+ * summed. The same pass rolls touched days up (own + descendants) so a parent can keep the neutral
+ * "recorded but no hours" cell of its children. Returns new row objects (the input rows are not
+ * mutated).
  *
  * 把按天工时挂到甘特行，并逐级向上汇总：一行的热力 = 自身工时 + 每个直接子项的热力
- * （子项热力已含其后代，故等价于"自身 + 直接子项"规则逐级应用）。行序为 DFS 先序
- * （祖先在前）；倒序行走保证子项先汇总完、父项后加。返回新行对象（不改动入参行）。
+ * （子项热力已含其后代，故等价于"自身 + 直接子项"规则逐级应用）。同一趟把「出现过」的日
+ * 也逐级向上汇总（自身 + 后代），使父项能继承子项「有记录未填工时」的中性灰格。
+ * 行序为 DFS 先序（祖先在前）；倒序行走保证子项先汇总完、父项后加。返回新行对象（不改动入参行）。
  */
 export function attachWorkHours(rows: readonly GanttRow[], days: JournalDay[]): GanttRow[] {
   const own = buildWorkHours(days);
   const total = new Map<string, Map<number, number>>();
-  for (const r of rows) total.set(r.key, new Map<number, number>(own.get(r.key) ?? []));
+  const touched = new Map<string, Set<number>>();
+  for (const r of rows) {
+    total.set(r.key, new Map<number, number>(own.get(r.key) ?? []));
+    touched.set(r.key, new Set(r.touchDays));
+  }
   for (let i = rows.length - 1; i >= 0; i--) {
     const r = rows[i];
     if (r.depth === 0) continue;
     const parent = total.get(pathKey(r.path.slice(0, -1)));
     const mine = total.get(r.key);
-    if (!parent || !mine) continue;
-    for (const [day, hours] of mine) parent.set(day, (parent.get(day) ?? 0) + hours);
+    if (parent && mine) {
+      for (const [day, hours] of mine) parent.set(day, (parent.get(day) ?? 0) + hours);
+    }
+    const parentTouched = touched.get(pathKey(r.path.slice(0, -1)));
+    const mineTouched = touched.get(r.key);
+    if (parentTouched && mineTouched) {
+      for (const day of mineTouched) parentTouched.add(day);
+    }
   }
-  return rows.map((r) => ({ ...r, hoursByDay: total.get(r.key) ?? new Map<number, number>() }));
+  return rows.map((r) => ({
+    ...r,
+    hoursByDay: total.get(r.key) ?? new Map<number, number>(),
+    subtreeTouchDays: [...(touched.get(r.key) ?? [])].sort((a, b) => a - b),
+  }));
+}
+
+/**
+ * Per-day grand total across the whole tree: sum every top-level (depth 0) row's hours. A
+ * depth-0 row's map already contains all of its descendants (attachWorkHours rolls up level by
+ * level), so adding top-level rows counts each hour exactly once. Used by the Gantt calendar
+ * header to mark days whose total reached the daily target.
+ *
+ * 全树按天总计：把所有第一层（depth 0）行的工时相加。第一层行的映射已含全部后代
+ * （attachWorkHours 逐级汇总），故每小时正好计一次。供甘特日历表头标记当日已达到目标。
+ */
+export function dayHourTotals(rows: readonly GanttRow[]): Map<number, number> {
+  const total = new Map<number, number>();
+  for (const r of rows) {
+    if (r.depth !== 0 || !r.hoursByDay) continue;
+    for (const [day, hours] of r.hoursByDay) total.set(day, (total.get(day) ?? 0) + hours);
+  }
+  return total;
 }
 
 /**
@@ -4114,6 +4149,17 @@ export interface GanttRow {
    * 由 attachWorkHours / readGanttRows 挂上。直接来自 mergeLedgerJournal 的行没有该字段。
    */
   hoursByDay?: ReadonlyMap<number, number>;
+  /**
+   * Days touched by this row or any descendant (ascending; own touchDays plus children's rollup),
+   * attached by attachWorkHours / readGanttRows. The work-hour heatmap uses it to draw the neutral
+   * "recorded but no hours" cell on parent rows too. Rows coming straight from mergeLedgerJournal
+   * have no such field.
+   *
+   * 本行或任一后代出现过的日（升序；自身 touchDays + 子项汇总），
+   * 由 attachWorkHours / readGanttRows 挂上。工时热力用它给父行也画「有记录未填工时」的中性灰格。
+   * 直接来自 mergeLedgerJournal 的行没有该字段。
+   */
+  subtreeTouchDays?: number[];
   ledgerFile: string;
   ledgerLine: number;
   /**

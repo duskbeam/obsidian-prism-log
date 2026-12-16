@@ -905,7 +905,7 @@ export default class PrismLogPlugin extends Plugin {
    */
   private showSetupNotice(): void {
     const notice = new Notice(t("setup.notice.later"), 15000);
-    const open = notice.noticeEl.createEl("button", {
+    const open = notice.messageEl.createEl("button", {
       text: t("setup.guide.open"),
       cls: "pl-setup-notice-btn",
     });

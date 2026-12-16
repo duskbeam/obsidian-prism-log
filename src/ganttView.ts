@@ -4,6 +4,7 @@ import {
   ledgerPath,
   ledgerReorder,
   openAtLine,
+  openLedgerTab,
   readGanttRows,
 } from "./data";
 import { listJoin, statusLabel, t, typeLabel, type TranslationKey } from "./i18n";
@@ -639,7 +640,7 @@ export class GanttView extends ItemView {
     todayBtn.onclick = () => this.scrollToToday();
 
     const ledgerBtn = toolbar.createEl("button", { text: t("gantt.btn.openLedger") });
-    ledgerBtn.onclick = () => void openAtLine(this.app, ledgerPath(this.app), 0);
+    ledgerBtn.onclick = () => void openLedgerTab(this.app, this.leaf);
 
     const newBtn = toolbar.createEl("button", { text: t("action.newWorkItem"), cls: "mod-cta" });
     newBtn.onclick = () => this.plugin.openCreateModal();
@@ -811,18 +812,31 @@ export class GanttView extends ItemView {
       cell.style.width = `${this.dayWidth}px`;
       cell.setText(s.slice(8));
       const dow = new Date(d * 86400000).getUTCDay();
-      if (dow === 0 || dow === 6) cell.addClass("pl-weekend");
+      const isWeekend = dow === 0 || dow === 6;
+      if (isWeekend) cell.addClass("pl-weekend");
       if (s === today) cell.addClass("pl-today");
-      // Reached the daily target: small check in the corner + tooltip with the real total
-      // 当日达标：右下角小对勾 + 悬停显示真实合计
-      const total = dayTotals?.get(d);
-      if (total !== undefined && total >= dailyHours) {
-        cell.addClass("pl-day-full");
-        cell.title = t("gantt.hours.dayFull", {
-          date: s,
-          hours: formatHours(total),
-          target: formatHours(dailyHours),
-        });
+      // Work-hour heatmap only: every calendar day shows its day total on hover (no pass/fail
+      // wording - the corner check alone marks reaching the target). Weekdays also show the
+      // target and get the check when reached; weekends have no target, so their hover shows
+      // only the filled hours and they never get a check.
+      // 仅工时热力方案：日历每一天悬停都显示当日合计（不写达标/未达标字样——是否达标只由
+      // 右下角对勾表达）。工作日同时显示目标且合计 ≥ 目标时打勾；周末没有目标，悬停只显示
+      // 填写的工时，且一律不打勾。
+      if (dayTotals) {
+        const total = dayTotals.get(d) ?? 0;
+        if (isWeekend) {
+          cell.title = t("gantt.hours.dayWeekendTotal", {
+            date: s,
+            hours: formatHours(total),
+          });
+        } else {
+          if (total >= dailyHours) cell.addClass("pl-day-full");
+          cell.title = t("gantt.hours.dayTotal", {
+            date: s,
+            hours: formatHours(total),
+            target: formatHours(dailyHours),
+          });
+        }
       }
       dayHeaderCells.set(d, cell);
     }
@@ -945,7 +959,7 @@ export class GanttView extends ItemView {
         // 三角占位与文字缩进分离：无三角的同级行补等宽空占位，文字起点恒一致
         label.createSpan({ cls: "pl-caret" });
       }
-      const title = label.createSpan({ cls: "pl-title", text: it.title });
+      label.createSpan({ cls: "pl-title", text: it.title });
       // Row status action: one click writes today's `完成` / `重开` content line under this item
       // (the same weekly-note write channel as the Gantt cell click). Hidden during sort mode,
       // where ledger/weekly-note writes would interrupt the pending row order.

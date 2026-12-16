@@ -1,4 +1,4 @@
-import { App, MarkdownView, TFile, WorkspaceLeaf } from "obsidian";
+import { App, MarkdownView, TFile, WorkspaceLeaf, WorkspaceSplit } from "obsidian";
 import {
   applyShellCleanup,
   attachWorkHours,
@@ -242,7 +242,14 @@ export function listWeekNotes(
   app: App,
 ): Array<{ file: TFile; key: string; monday: number; sunday: number }> {
   const out: Array<{ file: TFile; key: string; monday: number; sunday: number }> = [];
-  for (const f of app.vault.getMarkdownFiles()) {
+  // Only enumerate the scope folder (weekly notes live at its top level): the plugin never asks
+  // the vault for a full file list, which keeps its file-path visibility limited to its own data.
+  // 只枚举作用域目录（周记只在其顶层）：插件从不向库请求全量文件清单，
+  // 文件路径可见范围因此限定在自己的数据目录内。
+  const folder = app.vault.getFolderByPath(currentScopeDir);
+  if (!folder) return out;
+  for (const f of folder.children) {
+    if (!(f instanceof TFile)) continue;
     const stem = matchWeekNotePath(f.path, currentScopeDir);
     if (!stem) continue;
     const range = parseWeekFileName(stem);
@@ -1908,4 +1915,36 @@ export async function openAtLine(app: App, path: string, line: number, ch = 0, f
     // 仅甘特日期格跳转：把焦点交给目标编辑器，光标可见、可直接输入
     if (focus) view.editor.focus();
   }
+}
+
+/**
+ * Explicit "Open ledger" entry: reuse an already-open ledger tab when one exists (reveal and
+ * focus it, as if the tab was clicked); otherwise open a new tab right beside the anchor leaf
+ * (the Gantt tab) instead of replacing the user's current document.
+ *
+ * 显式「打开台账」入口：已有台账标签时复用并聚焦（等同点一下该标签）；否则在锚点标签（甘特页）
+ * 紧邻右侧新开标签，不替换用户当前文档。
+ */
+export async function openLedgerTab(app: App, anchorLeaf: WorkspaceLeaf | null): Promise<void> {
+  const path = ledgerPath(app);
+  const file = app.vault.getAbstractFileByPath(path);
+  if (!(file instanceof TFile)) return;
+  const existing = app.workspace
+    .getLeavesOfType("markdown")
+    .find((l) => l.view instanceof MarkdownView && l.view.file?.path === path);
+  if (existing) {
+    app.workspace.setActiveLeaf(existing, { focus: true });
+    await app.workspace.revealLeaf(existing);
+    return;
+  }
+  let leaf: WorkspaceLeaf | null = null;
+  const parent = anchorLeaf?.parent as unknown as { children?: WorkspaceLeaf[] } | null;
+  if (anchorLeaf && parent && Array.isArray(parent.children)) {
+    const idx = parent.children.indexOf(anchorLeaf);
+    if (idx >= 0) leaf = app.workspace.createLeafInParent(parent as unknown as WorkspaceSplit, idx + 1);
+  }
+  if (!leaf) leaf = app.workspace.getLeaf("tab");
+  await leaf.openFile(file, { eState: { line: 0 } });
+  app.workspace.setActiveLeaf(leaf, { focus: true });
+  await app.workspace.revealLeaf(leaf);
 }

@@ -4,7 +4,6 @@ import {
   ledgerReparent,
   ledgerUpdate,
   loadConfig,
-  openAtLine,
   refreshFileEditors,
   type LedgerEntryInput,
   type SectionRef,
@@ -1006,14 +1005,13 @@ export class WorkItemModal extends Modal {
       );
     }
     this.close();
-    await openAtLine(this.app, ref.path, ref.line);
-    // After the write lands, the editor opened by this openAtLine can receive the write's vault modify event: the
-    // Live Preview table component re-flows the table to display width, so the doc drifts from disk and turns dirty.
-    // A forced reload after writing clears the dirty flag (same mechanism as data.ts refreshFileEditors), so the
-    // editor's autosave never writes a stale copy back over the write.
-    // 写通道落盘后，本次 openAtLine 新开的编辑器可能收到该次写入的 vault modify 事件：Live Preview 表格组件
-    // 会按显示宽度重排整表，doc 因此偏离磁盘并变脏。写后强制重载清脏标记（与 data.ts refreshFileEditors
-    // 同一机制），编辑器自动保存就不会把陈旧副本写回覆盖本次写入。
+    // Saving never jumps to the ledger: a modification started from a non-ledger page (Gantt,
+    // log, report, command palette, etc.) must leave the user's current tab untouched. If a
+    // ledger editor is already open, refreshFileEditors reloads it from disk so its stale doc
+    // (which received the write's vault modify event) can never autosave back over the write.
+    // 保存后不主动打开台账：从非台账页面（甘特、日志、周报、命令面板等）发起的修改不得打扰
+    // 当前标签。若台账编辑器已开着，refreshFileEditors 仍按磁盘内容重载，避免陈旧 doc
+    // （收到写通道的 vault modify 事件）自动保存回写覆盖本次写入。
     await refreshFileEditors(this.app, ref.path);
     this.onSaved?.();
   }
